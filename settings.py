@@ -1,0 +1,104 @@
+# 游戏常量配置
+DEBUG = False
+
+# 颜色定义
+BLACK = (0, 0, 0)
+WHITE = (255, 255, 255)
+RED = (220, 40, 30)
+DARK_RED = (160, 20, 15)
+GREEN = (0, 200, 80)
+YELLOW = (238, 238, 0)
+GRAY = (140, 140, 140)
+EMPTY_FILLED_COLOR = (50, 50, 50)
+
+# 棋盘与棋子配色
+WOOD_LIGHT = (232, 190, 125)
+WOOD_DARK = (196, 142, 76)
+WOOD_FRAME = (122, 72, 32)
+WOOD_LINE = (70, 40, 18)
+PIECE_FACE = (246, 222, 176)
+PIECE_EDGE = (150, 96, 42)
+PIECE_SHADOW = (40, 24, 10)
+HIGHLIGHT_COLOR = (255, 230, 60)
+LEGAL_DOT_COLOR = (40, 140, 60)
+CAPTURE_RING_COLOR = (220, 40, 30)
+
+# 游戏区域设置
+PLAY_AREA_COL = 14    # 游戏区域宽度(方块单位)
+PLAY_AREA_ROW = 20    # 游戏区域高度(方块单位)
+SIDEBAR_COL = 8       # 侧边栏宽度(方块单位)
+BASE_BLOCK_SIZE = 40  # 基础方块尺寸
+CANVAS_WIDTH = (PLAY_AREA_COL + SIDEBAR_COL) * BASE_BLOCK_SIZE
+CANVAS_HEIGHT = PLAY_AREA_ROW * BASE_BLOCK_SIZE
+MIN_WINDOW_HEIGHT = 480
+MIN_WINDOW_WIDTH = MIN_WINDOW_HEIGHT * CANVAS_WIDTH // CANVAS_HEIGHT
+
+# 棋盘网格设置
+BOARD_COLS = 9
+BOARD_ROWS = 10
+CELL_SIZE = 60
+BOARD_LEFT = 40
+BOARD_TOP = 120
+FRAME_PADDING = 24
+PIECE_RADIUS = 26
+
+# 界面颜色
+BACKGROUND_COLOR = BLACK
+BORDER_COLOR = WHITE
+NOTES_COLOR = RED
+SCORE_COLOR = YELLOW
+
+# 玩家与棋子类型
+RED_SIDE = 'red'
+BLACK_SIDE = 'black'
+
+KING = 'K'
+ADVISOR = 'A'
+ELEPHANT = 'E'
+HORSE = 'H'
+ROOK = 'R'
+CANNON = 'C'
+SOLDIER = 'S'
+
+PIECE_LABELS = {
+    RED_SIDE: {
+        KING: '帅',
+        ADVISOR: '仕',
+        ELEPHANT: '相',
+        HORSE: '马',
+        ROOK: '车',
+        CANNON: '炮',
+        SOLDIER: '兵',
+    },
+    BLACK_SIDE: {
+        KING: '将',
+        ADVISOR: '士',
+        ELEPHANT: '象',
+        HORSE: '马',
+        ROOK: '车',
+        CANNON: '砲',
+        SOLDIER: '卒',
+    },
+}
+
+PIECE_VALUES = {
+    KING: 10000,
+    ROOK: 600,
+    CANNON: 300,
+    HORSE: 270,
+    ELEPHANT: 120,
+    ADVISOR: 120,
+    SOLDIER: 60,
+}
+
+CHINESE_NUMERALS = ['一', '二', '三', '四', '五', '六', '七', '八', '九']
+
+# 游戏指令: (按键, 中文说明, 英文说明)
+INSTRUCTIONS = [
+    ("点击", "选择/走子", "Select/Move"),
+    ("Enter", "开始/暂停", "Start/Pause"),
+    ("U", "悔棋", "Undo Move"),
+    ("R", "重新开始", "Restart"),
+    ("M", "静音", "Mute"),
+    ("ESC", "退出", "Quit"),
+]
