@@ -25,22 +25,22 @@ class UI:
         self.river_font = get_font(30, bold=True)
         self.piece_font = get_font(30, bold=True)
         self.small_piece_font = get_font(14, bold=True)
+        self.tiny_piece_font = get_font(12, bold=True)
         self.notes_font = get_font(46, bold=True)
         self.subnote_font = get_font(22)
         self.text_font = get_font(22)
         self.moves_font = get_font(20)
         self.status_font = get_font(24, bold=True)
+        self.bottom_font = get_font(22, bold=True)
         self.instruct_font = get_font(20)
 
         self.notes_pos = (self.play_width // 2, self.height // 2 - block_size * 2)
+        self.header_pos = (self.play_width + block_size // 2, block_size)
         self.instruct_pos = (self.play_width + block_size // 2, int(block_size * 2.5))
         self.instruct_size = (self.sidebar_width - block_size,
                               len(INSTRUCTIONS) * block_size)
 
-        self.status_pos = (self.play_width + block_size // 2,
-                           self.instruct_pos[1] + self.instruct_size[1])
-
-        btn_y = self.status_pos[1] + block_size * 2
+        btn_y = self.instruct_pos[1] + self.instruct_size[1]
         self.game_start_btn_rect = pygame.Rect(
             width - block_size * 3, btn_y, block_size, block_size
         )
@@ -55,7 +55,7 @@ class UI:
 
         hx, hy = self.history_area_pos
         hw, hh = self.history_area_size
-        self.moves_list_rect = pygame.Rect(hx + 2, hy + 132, hw - 4, hh - 140)
+        self.moves_list_rect = pygame.Rect(hx + 2, hy + 196, hw - 4, hh - 204)
         self.line_height = self.moves_font.get_height()
         self.max_visible_rounds = max(1, self.moves_list_rect.height // self.line_height)
         self.scrollbar_width = 8
@@ -184,15 +184,15 @@ class UI:
                 pygame.draw.circle(screen, CAPTURE_RING_COLOR, (cx, cy), PIECE_RADIUS + 3, 3)
 
     def draw_turn_indicator(self, screen, current_turn, in_check):
-        y = BOARD_TOP + (BOARD_ROWS - 1) * CELL_SIZE + FRAME_PADDING + 34
+        board_bottom = BOARD_TOP + (BOARD_ROWS - 1) * CELL_SIZE + FRAME_PADDING
         turn_label = "红方回合  RED TURN" if current_turn == RED_SIDE else "黑方回合  BLACK TURN"
         turn_color = RED if current_turn == RED_SIDE else WHITE
-        text = self.status_font.render(turn_label, True, turn_color)
-        screen.blit(text, text.get_rect(center=(self.play_width // 2, y)))
+        text = self.bottom_font.render(turn_label, True, turn_color)
+        screen.blit(text, text.get_rect(center=(self.play_width // 2, board_bottom + 20)))
 
         if in_check:
-            warn = self.status_font.render("将军! CHECK!", True, HIGHLIGHT_COLOR)
-            screen.blit(warn, warn.get_rect(center=(self.play_width // 2, y + 34)))
+            warn = self.bottom_font.render("将军! CHECK!", True, HIGHLIGHT_COLOR)
+            screen.blit(warn, warn.get_rect(center=(self.play_width // 2, board_bottom + 50)))
 
     def draw_sidebar(self, screen):
         """绘制侧边栏"""
@@ -201,7 +201,7 @@ class UI:
                          width=1)
 
         header = self.status_font.render("对局面板  PANEL", True, SCORE_COLOR)
-        screen.blit(header, (self.instruct_pos[0], self.block_size))
+        screen.blit(header, self.header_pos)
 
     def draw_instructions(self, screen, color):
         """绘制操作说明(中文 / 英文 / 按键 三列对齐)"""
@@ -216,9 +216,10 @@ class UI:
             screen.blit(key_img, (x + 220, row_y))
 
     def draw_score(self, screen, red_score, black_score):
-        """绘制双方吃子得分"""
-        text = self.status_font.render(f'比分 Score: {red_score} : {black_score}', True, SCORE_COLOR)
-        screen.blit(text, self.status_pos)
+        """在棋盘下方绘制双方吃子得分"""
+        text = self.bottom_font.render(f'比分 Score: {red_score} : {black_score}', True, SCORE_COLOR)
+        board_bottom = BOARD_TOP + (BOARD_ROWS - 1) * CELL_SIZE + FRAME_PADDING
+        screen.blit(text, text.get_rect(center=(self.play_width // 2, board_bottom + 84)))
 
     def draw_text(self, screen, text, subtext=None):
         """绘制游戏状态文本"""
@@ -265,10 +266,10 @@ class UI:
         label = self.text_font.render("吃子 Captured", True, SCORE_COLOR)
         screen.blit(label, (x + pad, y + 6))
 
-        self._draw_captured_row(screen, captured_by_red, x + pad, y + 34, w - 2 * pad)
-        self._draw_captured_row(screen, captured_by_black, x + pad, y + 62, w - 2 * pad)
+        self._draw_captured_group(screen, captured_by_red, x + pad, y + 36, w - 2 * pad)
+        self._draw_captured_group(screen, captured_by_black, x + pad, y + 96, w - 2 * pad)
 
-        divider_y = y + 94
+        divider_y = y + 158
         pygame.draw.line(screen, SCORE_COLOR, (x + 1, divider_y), (x + w - 1, divider_y), 1)
 
         moves_label = self.text_font.render("棋谱 Moves", True, SCORE_COLOR)
@@ -373,17 +374,33 @@ class UI:
     def stop_scrollbar_drag(self):
         self.scrollbar_dragging = False
 
-    def _draw_captured_row(self, screen, pieces, x, y, max_width):
+    def _draw_captured_group(self, screen, pieces, x, y, max_width):
+        count = len(pieces)
+        if count == 0:
+            return
+
         radius = 13
         step = radius * 2 + 4
+        row_step = radius * 2 + 2
+        font = self.small_piece_font
+        per_row = max(1, (max_width - radius * 2) // step + 1)
+
+        if count > per_row * 2:
+            radius = 10
+            font = self.tiny_piece_font
+            row_step = radius * 2 + 4
+            per_row = max(1, (max_width - radius * 2) // (radius * 2 + 4) + 1)
+            step = min(radius * 2 + 4, (max_width - radius * 2) / max(1, per_row - 1))
+
         for i, piece in enumerate(pieces):
-            cx = x + radius + i * step
-            if cx + radius > x + max_width:
+            row, col = divmod(i, per_row)
+            if row >= 2:
                 break
-            cy = y + radius
+            cx = round(x + radius + col * step)
+            cy = y + row * row_step + radius
             pygame.draw.circle(screen, PIECE_EDGE, (cx, cy), radius)
             pygame.draw.circle(screen, PIECE_FACE, (cx, cy), radius - 2)
-            glyph = self.small_piece_font.render(piece.label, True, piece.ui_color)
+            glyph = font.render(piece.label, True, piece.ui_color)
             screen.blit(glyph, glyph.get_rect(center=(cx, cy - 1)))
 
     def draw_buttons(self, screen, is_muted, is_paused,
