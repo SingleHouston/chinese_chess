@@ -20,6 +20,10 @@ chinese_chess/
 
     在 VS Code 中打开 chinese_chess 文件夹后，直接按 F5 选择 "Run Chinese Chess" 即可运行。
 
+在 WSL (Ubuntu) 中运行时，先安装中文字体，否则文字可能显示为问号：
+    sudo apt update
+    sudo apt install fonts-noto-cjk
+
 操作说明：
     鼠标左键：选择棋子 / 移动棋子
     Enter   ：开始 / 暂停

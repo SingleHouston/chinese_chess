@@ -83,7 +83,8 @@ class ChineseChessGame:
         win_h = max(MIN_WINDOW_HEIGHT, int(CANVAS_HEIGHT * scale))
 
         self.screen = pygame.display.set_mode((win_w, win_h), pygame.RESIZABLE)
-        pygame.display.set_caption("中国象棋 (Chinese Chess)")
+        caption = "Chinese Chess" if os.environ.get("WSL_DISTRO_NAME") else "中国象棋 (Chinese Chess)"
+        pygame.display.set_caption(caption)
         self.canvas = pygame.Surface((CANVAS_WIDTH, CANVAS_HEIGHT)).convert()
         self._update_viewport()
         self.clock = pygame.time.Clock()

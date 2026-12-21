@@ -1,13 +1,42 @@
 import math
+from functools import lru_cache
+
 import pygame
 from settings import *
 
 
+CJK_FONT_NAMES = (
+    'microsoftyahei', 'simhei', 'simsun', 'notosanscjksc', 'notosanscjk',
+    'sourcehansanssc', 'sourcehansanscn', 'wenquanyimicrohei',
+    'wenquanyizenhei', 'wqyzenhei', 'droidsansfallback',
+    'arphicuming', 'arphicukai', 'arialunicode',
+)
+
+
+def _supports_chinese(path):
+    try:
+        metrics = pygame.font.Font(path, 20).metrics('中国象棋将帅')
+    except (OSError, pygame.error):
+        return False
+    return all(metric is not None for metric in metrics)
+
+
+@lru_cache(maxsize=1)
+def _find_cjk_font():
+    installed_fonts = pygame.font.get_fonts()
+    for name in CJK_FONT_NAMES + tuple(installed_fonts):
+        path = pygame.font.match_font(name)
+        if path and _supports_chinese(path):
+            return path
+    return None
+
+
 def get_font(size, bold=False):
-    for name in ('microsoftyahei', 'simhei', 'simsun', 'notosanscjksc', 'arial'):
-        path = pygame.font.match_font(name, bold=bold)
-        if path:
-            return pygame.font.Font(path, size)
+    path = _find_cjk_font()
+    if path:
+        font = pygame.font.Font(path, size)
+        font.set_bold(bold)
+        return font
     return pygame.font.SysFont(None, size, bold=bold)
 
 
