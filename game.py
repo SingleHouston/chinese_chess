@@ -1293,6 +1293,11 @@ class ChineseChessGame:
         if self.is_paused or self.game_over:
             return
 
+        # 双棋盘模式：每个视角只能操作本方棋子
+        # （红方窗口/左半屏只能走红棋，黑方窗口/右半屏只能走黑棋）
+        if self.dual_mode and perspective is not None and perspective != self.current_turn:
+            return
+
         board_pos = self.ui.pixel_to_board(pos)
         if board_pos is None:
             return
