@@ -1,7 +1,65 @@
+import math
 import os
+import random
+import tempfile
+
 from pygame import mixer
 
 RES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "res")
+WOOD_MOVE_SAMPLES = ("wood_move.wav", "wood_move_2.wav", "wood_move_3.wav")  # 多种木质落子样本，播放时随机轮换
+
+
+def synthesize_wood_move(path, seed=20261226, f0=172, f1=291, f2=455):
+    """合成一个简短的木头棋盘落子音效并写入 wav，返回路径；失败返回 None
+
+    要点：
+    - 敲击瞬态用一阶低通平滑后的噪声，避免白噪声直接输出产生"嚓嚓"高频杂音
+    - tanh 软限幅 + 1ms 淡入 + 8ms 淡出，避免削波和直流突变爆音
+    """
+    try:
+        import struct
+        import wave
+
+        sr = 22050
+        dur = 0.30
+        n = int(sr * dur)
+        rng = random.Random(seed)
+
+        # 一阶低通白噪声 -> 木质敲击瞬态（压掉刺耳高频）
+        noise = [0.0] * n
+        lp = 0.0
+        alpha = 0.16
+        for i in range(n):
+            lp += alpha * ((rng.random() * 2 - 1) - lp)
+            noise[i] = lp
+
+        buf = []
+        for i in range(n):
+            t = i / sr
+            click = noise[i] * math.exp(-t / 0.004) * 0.55
+            env_body = math.exp(-t / 0.05)
+            body = (0.55 * math.sin(2 * math.pi * f0 * t)
+                    + 0.28 * math.sin(2 * math.pi * f1 * t)
+                    + 0.12 * math.sin(2 * math.pi * f2 * t)) * env_body
+            knock = math.exp(-t / 0.010) * math.sin(2 * math.pi * f2 * 2 * t) * 0.22
+            sample = math.tanh(click + 0.80 * body + knock)
+            buf.append(int(sample * 32767 * 0.85))
+
+        fin = max(1, int(sr * 0.001))   # 开头淡入，消除直流突变爆音
+        for k in range(fin):
+            buf[k] = int(buf[k] * (k / fin))
+        fade = max(1, int(sr * 0.008))  # 结尾淡出
+        for k in range(fade):
+            buf[n - 1 - k] = int(buf[n - 1 - k] * (k / fade))
+
+        with wave.open(path, "w") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(sr)
+            w.writeframes(b"".join(struct.pack("<h", s) for s in buf))
+        return path
+    except Exception:
+        return None
 
 
 class AudioManager:
@@ -14,6 +72,9 @@ class AudioManager:
         self.sound_game_over = None
         self.music_loaded = False
         self.is_muted = False
+        self._wood_sounds = []
+        self._wood_move_path = None
+        self._wood_last_index = -1
 
         self.load_audio()
 
@@ -38,6 +99,8 @@ class AudioManager:
             except Exception as exc:
                 print(f"音效加载失败({path}): {exc}")
 
+        self._load_wood_move_sounds()
+
         try:
             mixer.music.load(os.path.join(
                 RES_DIR, "ChineseChess_Guzheng_BGM.wav"))
@@ -47,12 +110,39 @@ class AudioManager:
 
         self.set_volume(1.0)
 
+    def _load_wood_move_sounds(self):
+        """加载木头棋盘落子音效，支持多个样本便于随机播放；缺失时自动合成"""
+        self._wood_sounds = []
+        for filename in WOOD_MOVE_SAMPLES:
+            path = os.path.join(RES_DIR, filename)
+            if not os.path.isfile(path):
+                continue
+            try:
+                self._wood_sounds.append(mixer.Sound(file=path))
+                self._wood_move_path = path
+            except Exception as exc:
+                print(f"落子音效加载失败({path}): {exc}")
+
+        if not self._wood_sounds:
+            # 文件缺失或损坏时现场合成，保证落子音始终可用
+            try:
+                fd, path = tempfile.mkstemp(suffix="_wood_move.wav")
+                os.close(fd)
+                if synthesize_wood_move(path):
+                    self._wood_move_path = path
+                    self._wood_sounds.append(mixer.Sound(file=path))
+            except Exception as exc:
+                print(f"落子音效合成失败: {exc}")
+
     def set_volume(self, volume):
         """设置音量"""
         self.is_muted = volume == 0.0
 
         for sound in (self.sound_start, self.sound_pause, self.sound_move,
                       self.sound_capture, self.sound_lose_game, self.sound_game_over):
+            if sound:
+                sound.set_volume(volume)
+        for sound in self._wood_sounds:
             if sound:
                 sound.set_volume(volume)
 
@@ -72,7 +162,16 @@ class AudioManager:
             self.sound_pause.play()
 
     def play_move(self):
-        if self.sound_move:
+        """普通落子音效：木头棋盘落子声（吃子仍走 play_capture 的原有音效）"""
+        if self._wood_sounds:
+            idx = 0
+            if len(self._wood_sounds) > 1 and self._wood_last_index >= 0:
+                idx = random.randrange(len(self._wood_sounds) - 1)
+                if idx >= self._wood_last_index:
+                    idx += 1
+            self._wood_last_index = idx
+            self._wood_sounds[idx].play()
+        elif self.sound_move:
             self.sound_move.play()
 
     def play_capture(self):

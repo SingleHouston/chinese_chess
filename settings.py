@@ -1,5 +1,10 @@
 # 游戏常量配置
 DEBUG = False
+DUAL_SCREEN = True      # 双棋盘模式：红/黑双方各自正向显示
+TWO_WINDOW = True       # 有副屏时：红方主屏、黑方副屏两个独立窗口；无副屏自动退回单屏双棋盘
+DEFAULT_LANG = "zh"     # 界面语言: "zh" 中文 / "en" English（游戏内可按 L 或点击 中/EN 按钮切换）
+FIXED_MAXIMIZED = True  # 启动后窗口最大化且禁止调整大小（双窗口时红/黑各占一块屏）
+SWAP_SCREENS = False    # 红黑窗口屏幕对调（实际接线/枚举顺序与预期相反时改 True，游戏内按 B 也可切换）
 
 # 颜色定义
 BLACK = (0, 0, 0)
@@ -100,5 +105,9 @@ INSTRUCTIONS = [
     ("U", "悔棋", "Undo Move"),
     ("R", "重新开始", "Restart"),
     ("M", "静音", "Mute"),
+    ("L", "语言切换", "Language"),
+    ("B", "换屏", "Swap Screens"),
+    ("D", "双棋盘切换", "Dual View"),
+    ("T", "双窗口切换", "Two Windows"),
     ("ESC", "退出", "Quit"),
 ]

@@ -12,6 +12,48 @@ CJK_FONT_NAMES = (
     'arphicuming', 'arphicukai', 'arialunicode',
 )
 
+# 界面文案（按语言只显示其中一种；key 找不到时原样返回传入字符串）
+TEXTS = {
+    "zh": {
+        "title": "中国象棋",
+        "red_turn": "红方回合",
+        "black_turn": "黑方回合",
+        "check": "将军!",
+        "panel": "对局面板",
+        "score": "比分",
+        "begin": "游戏开始",
+        "pause": "游戏暂停",
+        "red_wins": "红方胜利",
+        "black_wins": "黑方胜利",
+        "captured": "吃子",
+        "moves": "棋谱",
+        "press_enter": "按回车或点击播放键开始",
+        "general_captured": "擒将!",
+        "checkmate": "将死!",
+        "stalemate": "困毙!",
+        "restart_hint": "按 R 重开",
+    },
+    "en": {
+        "title": "Chinese Chess",
+        "red_turn": "RED TURN",
+        "black_turn": "BLACK TURN",
+        "check": "CHECK!",
+        "panel": "PANEL",
+        "score": "Score",
+        "begin": "GAME BEGIN",
+        "pause": "GAME PAUSE",
+        "red_wins": "RED WINS",
+        "black_wins": "BLACK WINS",
+        "captured": "Captured",
+        "moves": "Moves",
+        "press_enter": "Press Enter or Play to start",
+        "general_captured": "General Captured",
+        "checkmate": "Checkmate",
+        "stalemate": "Stalemate",
+        "restart_hint": "Press R to restart",
+    },
+}
+
 
 def _supports_chinese(path):
     try:
@@ -45,6 +87,8 @@ class UI:
         self.width = width
         self.height = height
         self.block_size = block_size
+        self.perspective = RED_SIDE
+        self.lang = DEFAULT_LANG
 
         self.play_width = block_size * PLAY_AREA_COL
         self.sidebar_width = block_size * SIDEBAR_COL
@@ -70,6 +114,9 @@ class UI:
                               len(INSTRUCTIONS) * block_size)
 
         btn_y = self.instruct_pos[1] + self.instruct_size[1]
+        self.lang_btn_rect = pygame.Rect(
+            width - int(block_size * 4.5), btn_y, block_size, block_size
+        )
         self.game_start_btn_rect = pygame.Rect(
             width - block_size * 3, btn_y, block_size, block_size
         )
@@ -92,19 +139,40 @@ class UI:
         self.scrollbar_dragging = False
         self._drag_grab_offset = 0
 
-    @staticmethod
-    def board_to_pixel(col, row):
+    def set_perspective(self, perspective):
+        self.perspective = perspective
+
+    # ---------- 语言 ----------
+    def set_lang(self, lang):
+        if lang in TEXTS:
+            self.lang = lang
+
+    def toggle_lang(self):
+        """中英文界面切换"""
+        self.lang = "en" if self.lang == "zh" else "zh"
+        return self.lang
+
+    def tr(self, key):
+        """按当前语言取文案；key 不存在时原样返回（兼容直接传入的文本）"""
+        return TEXTS.get(self.lang, {}).get(key, key)
+
+    def board_to_pixel(self, col, row):
+        if self.perspective == BLACK_SIDE:
+            col = BOARD_COLS - 1 - col
+            row = BOARD_ROWS - 1 - row
         return (BOARD_LEFT + col * CELL_SIZE, BOARD_TOP + row * CELL_SIZE)
 
-    @staticmethod
-    def pixel_to_board(pos):
+    def pixel_to_board(self, pos):
         x, y = pos
         col = round((x - BOARD_LEFT) / CELL_SIZE)
         row = round((y - BOARD_TOP) / CELL_SIZE)
+        if self.perspective == BLACK_SIDE:
+            col = BOARD_COLS - 1 - col
+            row = BOARD_ROWS - 1 - row
         if not (0 <= col < BOARD_COLS and 0 <= row < BOARD_ROWS):
             return None
 
-        cx, cy = UI.board_to_pixel(col, row)
+        cx, cy = self.board_to_pixel(col, row)
         if math.hypot(x - cx, y - cy) <= PIECE_RADIUS + 6:
             return (col, row)
         return None
@@ -115,10 +183,9 @@ class UI:
         pygame.draw.rect(screen, BORDER_COLOR,
                          rect=(0, 0, self.play_width, self.height), width=1)
 
-        title = self.title_font.render("中国象棋", True, SCORE_COLOR)
+        title_font = self.title_font if self.lang == "zh" else self.notes_font
+        title = title_font.render(self.tr("title"), True, SCORE_COLOR)
         screen.blit(title, title.get_rect(center=(self.play_width // 2, 36)))
-        subtitle = self.subtitle_font.render("CHINESE CHESS", True, GRAY)
-        screen.blit(subtitle, subtitle.get_rect(center=(self.play_width // 2, 72)))
 
         grid_w = (BOARD_COLS - 1) * CELL_SIZE
         grid_h = (BOARD_ROWS - 1) * CELL_SIZE
@@ -173,8 +240,14 @@ class UI:
         river_y = (BOARD_TOP + 4 * CELL_SIZE + BOARD_TOP + 5 * CELL_SIZE) // 2
         left_text = self.river_font.render("楚  河", True, WOOD_LINE)
         right_text = self.river_font.render("漢  界", True, WOOD_LINE)
-        screen.blit(left_text, left_text.get_rect(center=(BOARD_LEFT + 2 * CELL_SIZE, river_y)))
-        screen.blit(right_text, right_text.get_rect(center=(BOARD_LEFT + 6 * CELL_SIZE, river_y)))
+        if self.perspective == BLACK_SIDE:
+            left_x = BOARD_LEFT + 6 * CELL_SIZE
+            right_x = BOARD_LEFT + 2 * CELL_SIZE
+        else:
+            left_x = BOARD_LEFT + 2 * CELL_SIZE
+            right_x = BOARD_LEFT + 6 * CELL_SIZE
+        screen.blit(left_text, left_text.get_rect(center=(left_x, river_y)))
+        screen.blit(right_text, right_text.get_rect(center=(right_x, river_y)))
 
     def _draw_position_markers(self, screen):
         points = [
@@ -214,13 +287,13 @@ class UI:
 
     def draw_turn_indicator(self, screen, current_turn, in_check):
         board_bottom = BOARD_TOP + (BOARD_ROWS - 1) * CELL_SIZE + FRAME_PADDING
-        turn_label = "红方回合  RED TURN" if current_turn == RED_SIDE else "黑方回合  BLACK TURN"
+        turn_label = self.tr("red_turn") if current_turn == RED_SIDE else self.tr("black_turn")
         turn_color = RED if current_turn == RED_SIDE else WHITE
         text = self.bottom_font.render(turn_label, True, turn_color)
         screen.blit(text, text.get_rect(center=(self.play_width // 2, board_bottom + 20)))
 
         if in_check:
-            warn = self.bottom_font.render("将军! CHECK!", True, HIGHLIGHT_COLOR)
+            warn = self.bottom_font.render(self.tr("check"), True, HIGHLIGHT_COLOR)
             screen.blit(warn, warn.get_rect(center=(self.play_width // 2, board_bottom + 50)))
 
     def draw_sidebar(self, screen):
@@ -229,41 +302,50 @@ class UI:
                          rect=(self.play_width + 1, 0, self.sidebar_width, self.height),
                          width=1)
 
-        header = self.status_font.render("对局面板  PANEL", True, SCORE_COLOR)
+        header = self.status_font.render(self.tr("panel"), True, SCORE_COLOR)
         screen.blit(header, self.header_pos)
 
     def draw_instructions(self, screen, color):
-        """绘制操作说明(中文 / 英文 / 按键 三列对齐)"""
+        """绘制操作说明（只显示当前语言的一列说明，按键列右对齐）"""
         x, y = self.instruct_pos
-        for i, (key, zh_text, en_text) in enumerate(INSTRUCTIONS):
+        text_idx = 1 if self.lang == "zh" else 2
+        for i, entry in enumerate(INSTRUCTIONS):
+            key = entry[0]
+            desc = entry[text_idx]
             row_y = y + i * self.block_size
-            zh_img = self.instruct_font.render(zh_text, True, color)
-            en_img = self.instruct_font.render(en_text, True, color)
+            desc_img = self.instruct_font.render(desc, True, color)
             key_img = self.instruct_font.render(key, True, color)
-            screen.blit(zh_img, (x, row_y))
-            screen.blit(en_img, (x + 96, row_y))
+            screen.blit(desc_img, (x, row_y))
             screen.blit(key_img, (x + 220, row_y))
 
     def draw_score(self, screen, red_score, black_score):
         """在棋盘下方绘制双方吃子得分"""
-        text = self.bottom_font.render(f'比分 Score: {red_score} : {black_score}', True, SCORE_COLOR)
+        text = self.bottom_font.render(
+            f'{self.tr("score")}: {red_score} : {black_score}', True, SCORE_COLOR)
         board_bottom = BOARD_TOP + (BOARD_ROWS - 1) * CELL_SIZE + FRAME_PADDING
         screen.blit(text, text.get_rect(center=(self.play_width // 2, board_bottom + 84)))
 
     def draw_text(self, screen, text, subtext=None):
-        """绘制游戏状态文本"""
+        """绘制游戏状态文本；text 是状态键（如 'GAME BEGIN'），subtext 是文案 key"""
         if text == 'GAME IS RUNNING':
             return
 
-        state_labels = {
-            'GAME BEGIN': ('游戏开始', 'GAME BEGIN'),
-            'GAME PAUSE': ('游戏暂停', 'GAME PAUSE'),
-            'RED WINS': ('红方胜利', 'RED WINS'),
-            'BLACK WINS': ('黑方胜利', 'BLACK WINS'),
+        state_keys = {
+            'GAME BEGIN': 'begin',
+            'GAME PAUSE': 'pause',
+            'RED WINS': 'red_wins',
+            'BLACK WINS': 'black_wins',
         }
-        zh_text, en_text = state_labels.get(text, (text, ''))
+        main_text = self.tr(state_keys.get(text, text))
 
-        box_h = 160 if subtext else 124
+        if subtext == "press_enter":
+            sub_line = self.tr("press_enter")
+        elif subtext:
+            sub_line = f"{self.tr(subtext)} | {self.tr('restart_hint')}"
+        else:
+            sub_line = None
+
+        box_h = 160 if sub_line else 124
         box_rect = pygame.Rect(0, 0, self.play_width - 60, box_h)
         box_rect.center = (self.notes_pos[0], self.notes_pos[1] + 26)
 
@@ -272,17 +354,15 @@ class UI:
         screen.blit(backdrop, box_rect.topleft)
         pygame.draw.rect(screen, SCORE_COLOR, box_rect, width=1, border_radius=4)
 
-        rendered = self.notes_font.render(zh_text, True, NOTES_COLOR)
+        rendered = self.notes_font.render(main_text, True, NOTES_COLOR)
         top_y = box_rect.top + 14
-        screen.blit(rendered, rendered.get_rect(midtop=(box_rect.centerx, top_y)))
+        if sub_line:
+            screen.blit(rendered, rendered.get_rect(midtop=(box_rect.centerx, top_y + 10)))
+        else:
+            screen.blit(rendered, rendered.get_rect(midtop=(box_rect.centerx, top_y + 24)))
 
-        if en_text:
-            en_rendered = self.subnote_font.render(en_text, True, SCORE_COLOR)
-            screen.blit(en_rendered, en_rendered.get_rect(
-                midtop=(box_rect.centerx, top_y + 56)))
-
-        if subtext:
-            sub = self.text_font.render(subtext, True, WHITE)
+        if sub_line:
+            sub = self.text_font.render(sub_line, True, WHITE)
             screen.blit(sub, sub.get_rect(midtop=(box_rect.centerx, top_y + 94)))
 
     def draw_history_area(self, screen, history, captured_by_red, captured_by_black):
@@ -292,7 +372,7 @@ class UI:
         pygame.draw.rect(screen, SCORE_COLOR, (x, y, w, h), width=1)
 
         pad = 10
-        label = self.text_font.render("吃子 Captured", True, SCORE_COLOR)
+        label = self.text_font.render(self.tr("captured"), True, SCORE_COLOR)
         screen.blit(label, (x + pad, y + 6))
 
         self._draw_captured_group(screen, captured_by_red, x + pad, y + 36, w - 2 * pad)
@@ -301,7 +381,7 @@ class UI:
         divider_y = y + 158
         pygame.draw.line(screen, SCORE_COLOR, (x + 1, divider_y), (x + w - 1, divider_y), 1)
 
-        moves_label = self.text_font.render("棋谱 Moves", True, SCORE_COLOR)
+        moves_label = self.text_font.render(self.tr("moves"), True, SCORE_COLOR)
         screen.blit(moves_label, (x + pad, divider_y + 4))
 
         max_scroll = self.max_move_scroll(len(history))
@@ -441,3 +521,24 @@ class UI:
 
         game_img = game_start_img if is_paused else game_pause_img
         screen.blit(game_img, self.game_start_btn_rect)
+
+    def draw_lang_button(self, screen):
+        """绘制中/英文切换按钮：做成一枚象棋棋子，显示当前语言，点击切换"""
+        rect = self.lang_btn_rect
+        cx, cy = rect.center
+        radius = rect.width // 2 - 2
+
+        # 棋子风格：阴影 + 木边 + 木面，与棋盘上的棋子一致
+        pygame.draw.circle(screen, PIECE_SHADOW, (cx + 1, cy + 2), radius)
+        pygame.draw.circle(screen, PIECE_EDGE, (cx, cy), radius)
+        pygame.draw.circle(screen, PIECE_FACE, (cx, cy), radius - 2)
+        pygame.draw.circle(screen, PIECE_EDGE, (cx, cy), radius - 5, 1)
+
+        if self.lang == "zh":
+            glyph = "中"
+            font = get_font(24, bold=True)
+        else:
+            glyph = "EN"
+            font = get_font(15, bold=True)
+        text = font.render(glyph, True, DARK_RED)
+        screen.blit(text, text.get_rect(center=(cx, cy - 1)))
