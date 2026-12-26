@@ -98,9 +98,9 @@ PIECE_VALUES = {
 
 CHINESE_NUMERALS = ['一', '二', '三', '四', '五', '六', '七', '八', '九']
 
-# 游戏指令: (按键, 中文说明, 英文说明)
+# 游戏指令: (按键, 中文说明, 英文说明)；按键列是鼠标动作时用 (中, 英) 元组
 INSTRUCTIONS = [
-    ("点击", "选择/走子", "Select/Move"),
+    (("点击", "Click"), "选择/走子", "Select/Move"),
     ("Enter", "开始/暂停", "Start/Pause"),
     ("U", "悔棋", "Undo Move"),
     ("R", "重新开始", "Restart"),

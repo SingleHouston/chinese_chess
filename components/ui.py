@@ -312,8 +312,11 @@ class UI:
         """绘制操作说明（只显示当前语言的一列说明，按键列右对齐）"""
         x, y = self.instruct_pos
         text_idx = 1 if self.lang == "zh" else 2
+        key_idx = 0 if self.lang == "zh" else 1
         for i, entry in enumerate(INSTRUCTIONS):
             key = entry[0]
+            if isinstance(key, (tuple, list)):  # 鼠标动作的"按键"也是双语的
+                key = key[key_idx]
             desc = entry[text_idx]
             row_y = y + i * self.instruct_row_h
             desc_img = self.instruct_font.render(desc, True, color)
