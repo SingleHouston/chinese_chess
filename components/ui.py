@@ -108,10 +108,12 @@ class UI:
         self.instruct_font = get_font(20)
 
         self.notes_pos = (self.play_width // 2, self.height // 2 - block_size * 2)
-        self.header_pos = (self.play_width + block_size // 2, block_size)
-        self.instruct_pos = (self.play_width + block_size // 2, int(block_size * 2.5))
+        self.header_pos = (self.play_width + block_size // 2, int(block_size * 0.8))
+        self.instruct_pos = (self.play_width + block_size // 2, int(block_size * 2.1))
+        # 操作说明行距收紧，面板整体上移，把空间留给棋谱
+        self.instruct_row_h = 36
         self.instruct_size = (self.sidebar_width - block_size,
-                              len(INSTRUCTIONS) * block_size)
+                              len(INSTRUCTIONS) * self.instruct_row_h)
 
         btn_y = self.instruct_pos[1] + self.instruct_size[1]
         self.lang_btn_rect = pygame.Rect(
@@ -125,13 +127,14 @@ class UI:
         )
 
         self.history_area_pos = (self.play_width + block_size // 2,
-                                 btn_y + block_size + 16)
+                                 btn_y + block_size + 10)
         self.history_area_size = (self.sidebar_width - block_size,
                                   height - self.history_area_pos[1] - block_size // 2)
 
         hx, hy = self.history_area_pos
         hw, hh = self.history_area_size
-        self.moves_list_rect = pygame.Rect(hx + 2, hy + 196, hw - 4, hh - 204)
+        # 棋谱列表区域在每帧 draw_history_area 里按吃子实际高度动态计算
+        self.moves_list_rect = pygame.Rect(hx + 2, hy + 120, hw - 4, hh - 128)
         self.line_height = self.moves_font.get_height()
         self.max_visible_rounds = max(1, self.moves_list_rect.height // self.line_height)
         self.scrollbar_width = 8
@@ -312,7 +315,7 @@ class UI:
         for i, entry in enumerate(INSTRUCTIONS):
             key = entry[0]
             desc = entry[text_idx]
-            row_y = y + i * self.block_size
+            row_y = y + i * self.instruct_row_h
             desc_img = self.instruct_font.render(desc, True, color)
             key_img = self.instruct_font.render(key, True, color)
             screen.blit(desc_img, (x, row_y))
@@ -365,8 +368,21 @@ class UI:
             sub = self.text_font.render(sub_line, True, WHITE)
             screen.blit(sub, sub.get_rect(midtop=(box_rect.centerx, top_y + 94)))
 
+    def _captured_group_height(self, pieces, max_width):
+        """吃子组实际占用的高度（0~2 行），与 _draw_captured_group 的布局一致"""
+        count = len(pieces)
+        if count == 0:
+            return 0
+        radius, step, row_step = 13, 30, 28
+        per_row = max(1, (max_width - radius * 2) // step + 1)
+        if count > per_row * 2:
+            radius, row_step = 10, 24
+            per_row = max(1, (max_width - radius * 2) // (radius * 2 + 4) + 1)
+        rows = min(2, (count + per_row - 1) // per_row)
+        return rows * row_step
+
     def draw_history_area(self, screen, history, captured_by_red, captured_by_black):
-        """绘制吃子与棋谱记录区域"""
+        """绘制吃子与棋谱记录区域；吃子区按实际占用压缩，空间留给棋谱"""
         x, y = self.history_area_pos
         w, h = self.history_area_size
         pygame.draw.rect(screen, SCORE_COLOR, (x, y, w, h), width=1)
@@ -375,14 +391,28 @@ class UI:
         label = self.text_font.render(self.tr("captured"), True, SCORE_COLOR)
         screen.blit(label, (x + pad, y + 6))
 
-        self._draw_captured_group(screen, captured_by_red, x + pad, y + 36, w - 2 * pad)
-        self._draw_captured_group(screen, captured_by_black, x + pad, y + 96, w - 2 * pad)
+        # 两组吃子紧凑排布：没吃子不占高度
+        gy = y + 34
+        red_h = self._captured_group_height(captured_by_red, w - 2 * pad)
+        black_h = self._captured_group_height(captured_by_black, w - 2 * pad)
+        if red_h:
+            self._draw_captured_group(screen, captured_by_red, x + pad, gy, w - 2 * pad)
+            gy += red_h + 4
+        if black_h:
+            self._draw_captured_group(screen, captured_by_black, x + pad, gy, w - 2 * pad)
+            gy += black_h + 4
 
-        divider_y = y + 158
+        divider_y = max(gy + 2, y + 38)
         pygame.draw.line(screen, SCORE_COLOR, (x + 1, divider_y), (x + w - 1, divider_y), 1)
 
         moves_label = self.text_font.render(self.tr("moves"), True, SCORE_COLOR)
         screen.blit(moves_label, (x + pad, divider_y + 4))
+
+        # 棋谱列表区域：从标题下方一直到面板底部，每帧按实际高度更新
+        list_top = divider_y + 34
+        self.moves_list_rect = pygame.Rect(
+            x + 2, list_top, w - 4, max(0, y + h - list_top - 8))
+        self.max_visible_rounds = max(1, self.moves_list_rect.height // self.line_height)
 
         max_scroll = self.max_move_scroll(len(history))
         self.move_scroll = max(0, min(self.move_scroll, max_scroll))
