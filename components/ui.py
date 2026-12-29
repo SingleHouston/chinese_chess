@@ -1,4 +1,6 @@
 import math
+import os
+import sys
 from functools import lru_cache
 
 import pygame
@@ -63,13 +65,56 @@ def _supports_chinese(path):
     return all(metric is not None for metric in metrics)
 
 
+# Windows 常见中文字体文件（直接按路径找，不依赖系统字体索引）
+_WIN_FONT_FILES = (
+    "msyh.ttc", "msyh.ttf", "msyhbd.ttc",          # 微软雅黑
+    "simhei.ttf", "simsun.ttc", "simsunb.ttf",     # 黑体 / 宋体
+    "simkai.ttf", "simfang.ttf", "Deng.ttf",       # 楷体 / 仿宋 / 等线
+)
+
+
+def _win_font_dir():
+    return os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+
+
 @lru_cache(maxsize=1)
 def _find_cjk_font():
-    installed_fonts = pygame.font.get_fonts()
+    """找一个支持中文的字体文件路径。
+
+    注意：pygame.font.get_fonts()/match_font() 依赖注册表枚举，
+    某些系统注册表里有非字符串的脏数据会直接 TypeError 崩溃，
+    所以先按已知文件路径找，系统索引只作为兜底并整体 try 住。
+    """
+    if sys.platform == "win32":
+        font_dir = _win_font_dir()
+        for filename in _WIN_FONT_FILES:
+            path = os.path.join(font_dir, filename)
+            if os.path.isfile(path) and _supports_chinese(path):
+                return path
+
+    try:
+        installed_fonts = pygame.font.get_fonts()
+    except Exception:
+        installed_fonts = ()
     for name in CJK_FONT_NAMES + tuple(installed_fonts):
-        path = pygame.font.match_font(name)
+        try:
+            path = pygame.font.match_font(name)
+        except Exception:
+            continue
         if path and _supports_chinese(path):
             return path
+
+    if sys.platform == "win32":
+        # 最后兜底：字体目录里任何支持中文的 ttf/ttc
+        try:
+            for filename in os.listdir(_win_font_dir()):
+                if not filename.lower().endswith((".ttf", ".ttc")):
+                    continue
+                path = os.path.join(_win_font_dir(), filename)
+                if _supports_chinese(path):
+                    return path
+        except OSError:
+            pass
     return None
 
 
