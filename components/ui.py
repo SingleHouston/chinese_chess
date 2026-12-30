@@ -34,6 +34,10 @@ TEXTS = {
         "checkmate": "将死!",
         "stalemate": "困毙!",
         "restart_hint": "按 R 重开",
+        "robot_thinking": "机器人思考中…",
+        "robot_on": "人机对弈·AI执",
+        "red": "红",
+        "black": "黑",
     },
     "en": {
         "title": "Chinese Chess",
@@ -53,6 +57,10 @@ TEXTS = {
         "checkmate": "Checkmate",
         "stalemate": "Stalemate",
         "restart_hint": "Press R to restart",
+        "robot_thinking": "AI thinking...",
+        "robot_on": "VS AI · AI plays",
+        "red": "RED",
+        "black": "BLACK",
     },
 }
 

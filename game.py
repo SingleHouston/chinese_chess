@@ -1,6 +1,7 @@
 import ctypes
 import os
 import sys
+import time
 import pygame
 from pygame import mixer
 if sys.platform == "win32":
@@ -12,6 +13,7 @@ from components.board import Board
 from components.ui import UI
 from components.resources import ResourceManager
 from components.audio import AudioManager
+from components.ai import ChessAI
 
 
 def enable_dpi_awareness():
@@ -888,6 +890,12 @@ class ChineseChessGame:
         self.winner = None
         self.end_reason = ""
 
+        # 机器人对弈：robot_side=None 关闭；'red'/'black' 表示 AI 执哪方
+        self.robot_side = ROBOT_SIDE
+        self.ai = ChessAI(depth=ROBOT_DEPTH, time_limit=ROBOT_TIME_LIMIT)
+        self._robot_pending = False   # 是否轮到机器人且等待其思考
+        self._robot_since = 0.0       # 开始等待的时间点（让玩家先看到自己刚走的那步）
+
     @staticmethod
     def _detect_display_count():
         """检测显示器数量（用于决定双窗口还是单屏双棋盘）"""
@@ -1120,6 +1128,7 @@ class ChineseChessGame:
         self.game_over = False
         self.winner = None
         self.end_reason = ""
+        self._robot_pending = False
         self.audio.stop_music()
         self.update_display()
 
@@ -1298,6 +1307,10 @@ class ChineseChessGame:
         if self.dual_mode and perspective is not None and perspective != self.current_turn:
             return
 
+        # 轮到机器人走子时，忽略人类对棋盘的操作（按钮不受影响）
+        if self.robot_side is not None and self.current_turn == self.robot_side:
+            return
+
         board_pos = self.ui.pixel_to_board(pos)
         if board_pos is None:
             return
@@ -1333,6 +1346,16 @@ class ChineseChessGame:
                 self._scale_dirty = True
             return
 
+        if key == pygame.K_a:
+            # 人机对弈开关：默认机器人执黑
+            self.robot_side = None if self.robot_side is not None else BLACK_SIDE
+            self._robot_pending = False
+            if self.robot_side is not None and self.current_turn == self.robot_side \
+                    and not self.is_paused and not self.game_over:
+                self._schedule_robot()
+            self._state_dirty = True
+            return
+
         if key == pygame.K_d:
             self.dual_mode = not self.dual_mode
             self.init_display()
@@ -1357,6 +1380,7 @@ class ChineseChessGame:
                 self.text = 'GAME IS RUNNING'
                 self.audio.play_start()
                 self.audio.play_music()
+                self._maybe_schedule_robot()
             elif key == pygame.K_u:
                 self.undo_move()
             return
@@ -1369,6 +1393,7 @@ class ChineseChessGame:
             self.text = 'GAME IS RUNNING'
             self.audio.play_start()
             self.audio.play_music()
+            self._maybe_schedule_robot()
         elif key == pygame.K_u and not self.is_paused:
             self.undo_move()
 
@@ -1390,6 +1415,7 @@ class ChineseChessGame:
             else:
                 self.audio.unpause_music()
             self.text = 'GAME IS RUNNING'
+            self._maybe_schedule_robot()
 
     def execute_move(self, piece, to_pos):
         """执行走子并检查胜负"""
@@ -1415,7 +1441,43 @@ class ChineseChessGame:
         else:
             self.current_turn = enemy
 
+        self._maybe_schedule_robot()
         return True
+
+    # ---------- 机器人对弈 ----------
+    def _maybe_schedule_robot(self):
+        """轮到机器人且对局进行中时，安排它思考（带一点延迟，让玩家看清自己刚走的棋）"""
+        if self.robot_side is None or self.game_over or self.is_paused:
+            return
+        if self.current_turn == self.robot_side:
+            self._schedule_robot()
+
+    def _schedule_robot(self):
+        self._robot_pending = True
+        self._robot_since = time.monotonic()
+        self._state_dirty = True
+
+    def _run_robot(self):
+        """机器人思考并走子（阻塞约 ROBOT_TIME_LIMIT 秒）"""
+        if not self._robot_pending:
+            return
+        if self.game_over or self.is_paused or self.robot_side is None \
+                or self.current_turn != self.robot_side:
+            self._robot_pending = False
+            return
+        # 短暂停顿，让玩家先看到自己刚走的那步
+        if time.monotonic() - self._robot_since < 0.4:
+            return
+        self._robot_pending = False
+        try:
+            move = self.ai.choose_move(self.board, self.robot_side)
+        except Exception as exc:
+            print(f"机器人思考失败: {exc}")
+            move = None
+        if move is not None:
+            piece, to_pos = move
+            self.execute_move(piece, to_pos)
+        self._state_dirty = True
 
     def end_game(self, winner, reason):
         """结束对局"""
@@ -1428,13 +1490,20 @@ class ChineseChessGame:
         self.audio.play_lose()
 
     def undo_move(self):
-        """悔棋"""
+        """悔棋；人机模式下一次撤销双方各一步，回到人类回合"""
         if not self.board.history:
             return
 
+        self._robot_pending = False
         self.board.undo()
-        self.ui.reset_move_scroll()
         self.current_turn = self.board.opponent(self.current_turn)
+        # 继续回退直到轮到人类走子（跳过机器人的那步）
+        while self.board.history and self.robot_side is not None \
+                and self.current_turn == self.robot_side:
+            self.board.undo()
+            self.current_turn = self.board.opponent(self.current_turn)
+
+        self.ui.reset_move_scroll()
         self.selected_piece = None
         self.legal_moves = []
 
@@ -1446,6 +1515,20 @@ class ChineseChessGame:
             self.text = 'GAME IS RUNNING'
 
         self.audio.play_pause()
+
+    def _draw_robot_status(self, surface):
+        """棋盘上方提示机器人状态（开启人机 / 正在思考）"""
+        if self.robot_side is None:
+            return
+        if self.current_turn == self.robot_side and not self.game_over:
+            text = self.ui.tr("robot_thinking")
+            color = HIGHLIGHT_COLOR
+        else:
+            side_name = self.ui.tr("black") if self.robot_side == BLACK_SIDE else self.ui.tr("red")
+            text = f"{self.ui.tr('robot_on')} {side_name}"
+            color = GRAY
+        img = self.ui.subtitle_font.render(text, True, color)
+        surface.blit(img, img.get_rect(center=(self.ui.play_width // 2, 74)))
 
     def _draw_view(self, surface, perspective, compact=False):
         """绘制单个视角（红方视角或黑方视角）
@@ -1473,6 +1556,7 @@ class ChineseChessGame:
             surface, self.current_turn,
             self.board.is_in_check(self.current_turn) and not self.game_over
         )
+        self._draw_robot_status(surface)
 
         if compact:
             self.ui.draw_score(
@@ -1561,6 +1645,7 @@ class ChineseChessGame:
 
         while self.running:
             self.handle_events()
+            self._run_robot()
             if self._state_dirty or self._scale_dirty:
                 self.update_display()
                 self._state_dirty = False
