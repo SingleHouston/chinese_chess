@@ -316,9 +316,14 @@ class _SecondWindow:
         if not surf_ptr:
             surf_ptr = self.refresh_surface()
 
-        # 锁定窗口表面，取宽高、pitch 和像素指针
+        # 锁定窗口表面（失败时刷新表面重试一次，WSLg 下偶发）
         if sdl.SDL_LockSurface(surf_ptr) != 0:
-            return
+            try:
+                surf_ptr = self.refresh_surface()
+            except Exception:
+                return
+            if sdl.SDL_LockSurface(surf_ptr) != 0:
+                return
         try:
             surf_addr = surf_ptr
             sw = ctypes.c_int.from_address(surf_addr + 16).value
@@ -327,13 +332,16 @@ class _SecondWindow:
             pixels = ctypes.c_void_p.from_address(surf_addr + 32).value
             if not pixels or sw <= 0 or sh <= 0:
                 return
+            self.size = (sw, sh)
+
             src_w, src_h = surface.get_size()
             if (sw, sh) != (src_w, src_h):
-                # 窗口刚被缩放/最大化，表面尺寸和待绘制缓冲不一致：
-                # 直接写会按错误 pitch 错位（画面重叠/重影），跳过本帧，
-                # 外层 DualView.present 下一帧会按同步后的新尺寸重绘
-                return
-            self.size = (sw, sh)
+                # 表面尺寸与缓冲不一致（WSLg 缩放/重建后常见）：
+                # 不再跳过（跳过会导致窗口永远停在旧帧），现场缩放到表面尺寸再写
+                tmp = pygame.Surface((sw, sh)).convert()
+                pygame.transform.smoothscale(surface, (sw, sh), tmp)
+                surface = tmp
+                src_w, src_h = sw, sh
 
             # SDL 窗口表面格式为 RGBX8888；pygame Surface 是 RGB，用 BGRA 输出可让内存字节顺序对齐
             tobytes = getattr(pygame.image, "tobytes", None)
@@ -348,7 +356,10 @@ class _SecondWindow:
                     mem(dest + row * pitch, raw[row * row_bytes:(row + 1) * row_bytes], row_bytes)
         finally:
             sdl.SDL_UnlockSurface(surf_ptr)
-        sdl.SDL_UpdateWindowSurface(self.handle)
+        if sdl.SDL_UpdateWindowSurface(self.handle) != 0:
+            if not getattr(self, "_update_warned", False):
+                self._update_warned = True
+                print(f"窗口刷新失败: {sdl.SDL_GetError()!r}")
 
     @classmethod
     def attach(cls, sdl, handle):
