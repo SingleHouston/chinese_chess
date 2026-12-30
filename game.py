@@ -96,6 +96,28 @@ def _enum_monitors_win32():
     return out
 
 
+def _find_hwnd_by_title(title):
+    """按完整窗口标题查找顶层窗口 HWND（用于 SDL syswm 失败时的兜底）"""
+    found = []
+    if sys.platform != "win32":
+        return None
+    user32 = ctypes.windll.user32
+    WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def _cb(hwnd, lparam):
+        buf = ctypes.create_unicode_buffer(256)
+        if user32.GetWindowTextW(hwnd, buf, 256) and buf.value == title:
+            found.append(hwnd)
+            return False
+        return True
+
+    try:
+        user32.EnumWindows(WNDENUMPROC(_cb), 0)
+    except Exception:
+        pass
+    return found[0] if found else None
+
+
 class _SdlRuntime:
     """直接调用 pygame 自带 SDL2 动态库里的函数（ctypes）。
 
@@ -201,6 +223,7 @@ class _SecondWindow:
         self.size = size
         self.hwnd = None
         self.owns_window = True
+        self.title = title
         x, y = (pos[0], pos[1]) if pos is not None else (0, 0)
         # 最大化时先按普通窗口创建（不可缩放），之后用 Win32 ShowWindow 最大化
         flags = 0 if maximized else sdl.SDL_WINDOW_RESIZABLE
@@ -240,6 +263,13 @@ class _SecondWindow:
                 return info.hwnd
         except Exception:
             pass
+        # SDL_GetWindowWMInfo 失败时按窗口标题枚举查找（黑方窗口标题唯一）
+        title = getattr(self, "title", None)
+        if title:
+            try:
+                return _find_hwnd_by_title(title)
+            except Exception:
+                pass
         return None
 
     def refresh_surface(self):
@@ -497,10 +527,13 @@ class DualView:
             return window_side
         return BLACK_SIDE if window_side == RED_SIDE else RED_SIDE
 
-    def toggle_content_swap(self):
-        """B 键：对调两个窗口显示的红黑视角（窗口本身不动，只换内容）"""
-        self.content_swapped = not self.content_swapped
-        self._apply_captions()
+    def recalibrate_views(self):
+        """B 键：重新检测窗口所在屏幕并校准视角分配（保证主屏显示红方）。
+
+        幂等：按多少次都不会出现主屏显示黑方的"不一致"状态。
+        """
+        self.content_swapped = False
+        self._auto_assign_views()
         return self.content_swapped
 
     def _apply_captions(self):
@@ -519,19 +552,26 @@ class DualView:
                 pass
 
     def _auto_assign_views(self):
-        """启动时按窗口实际所在屏幕分配视角：主屏上的窗口显示红方"""
+        """按窗口实际所在屏幕分配视角，保证「主屏窗口显示红方」。
+
+        任何一个 HWND 获取失败时保持默认（红主黑副），不做猜测。
+        """
         if sys.platform != "win32":
             return
         try:
             monitors = _enum_monitors_win32()
             primary = [m for m in monitors if m[1].left == 0 and m[1].top == 0]
-            if not primary:
+            red_hwnd = self._hwnd(RED_SIDE)
+            black_hwnd = self._black.hwnd if self._black is not None else None
+            if not primary or not red_hwnd or not black_hwnd:
                 return
             primary_hmon = primary[0][0]
             user32 = ctypes.windll.user32
-            black_hmon = user32.MonitorFromWindow(wintypes.HWND(self._black.hwnd), 0)
-            # 黑方窗口落在主屏 -> 对调内容，让主屏窗口显示红方视角
-            self.content_swapped = (black_hmon == primary_hmon)
+            red_hmon = user32.MonitorFromWindow(wintypes.HWND(red_hwnd), 0)
+            black_hmon = user32.MonitorFromWindow(wintypes.HWND(black_hwnd), 0)
+            # 黑方窗口在主屏、红方窗口不在 -> 对调内容，让主屏窗口显示红方视角
+            self.content_swapped = (black_hmon == primary_hmon and red_hmon != primary_hmon)
+            self._apply_captions()
         except Exception:
             pass
 
@@ -1388,9 +1428,9 @@ class ChineseChessGame:
             return
 
         if key == pygame.K_b:
-            # 红黑视角对调（双窗口模式：窗口不动，只交换两边显示的内容）
+            # 视角校准（双窗口模式：重新检测屏幕，保证主屏显示红方）
             if self.dual_view is not None:
-                self.dual_view.toggle_content_swap()
+                self.dual_view.recalibrate_views()
                 self._state_dirty = True
             return
 

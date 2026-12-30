@@ -108,7 +108,7 @@ INSTRUCTIONS = [
     ("R", "重新开始", "Restart"),
     ("M", "静音", "Mute"),
     ("L", "语言切换", "Language"),
-    ("B", "换屏", "Swap Screens"),
+    ("B", "视角校准", "Fix Views"),
     ("A", "人机/难度", "AI/Level"),
     ("D", "双棋盘切换", "Dual View"),
     ("T", "双窗口切换", "Two Windows"),
