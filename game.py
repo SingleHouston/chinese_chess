@@ -1026,6 +1026,7 @@ class ChineseChessGame:
         self._robot_thinking = False  # 后台线程正在思考
         self._robot_result = None     # 后台线程的思考结果 (from_pos, to_pos)
         self._robot_gen = 0           # 思考任务代数：局面变化后旧结果作废
+        self._robot_retries = 0       # 思考异常时的重试计数（防止软锁）
         # WSLg/Wayland 会丢弃零星提交的单帧：关键操作后连续强刷若干帧
         self._repaint_boost = 0
 
@@ -1616,11 +1617,23 @@ class ChineseChessGame:
         if self._robot_result is not None and not self._robot_thinking:
             result, gen = self._robot_result
             self._robot_result = None
-            if gen == self._robot_gen and not self.game_over \
+            if result is None:
+                # 机器人无棋可走（此时应已终局）或思考异常
+                if not self.game_over and self.robot_side is not None \
+                        and self.current_turn == self.robot_side \
+                        and self.board.has_legal_moves(self.robot_side) \
+                        and self._robot_retries < 2:
+                    self._robot_retries += 1
+                    print(f"[robot] 思考未出招，重试 {self._robot_retries}/2")
+                    self._schedule_robot()
+                else:
+                    self._robot_retries = 0
+            elif gen == self._robot_gen and not self.game_over \
                     and self.robot_side is not None and self.current_turn == self.robot_side:
                 from_pos, to_pos = result
                 piece = self.board.get_piece(*from_pos)
                 if piece is not None and piece.color == self.robot_side:
+                    self._robot_retries = 0
                     self.execute_move(piece, to_pos)
             self._state_dirty = True
 
