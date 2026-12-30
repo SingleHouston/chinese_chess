@@ -1,9 +1,15 @@
-"""中国象棋 AI：Alpha-Beta 剪枝 + 三档难度
+"""中国象棋 AI：迭代加深 Alpha-Beta + 静止期搜索 + 三档难度
 
 - easy   初级：只看 1 层（眼前得失），带随机性，适合新手
-- medium 中级：看 3 层，材料 + 基础位置评估
-- hard   高级：看 4 层，评估加入布局意识（子力出动/中路控制/机动性）
-           和进攻意识（威胁对方棋子、压制将门、将军奖励）
+- medium 中级：最多 3 层 + 静止期搜索（吃子算到底，基本不送子）
+- hard   高级：最多 6 层迭代加深 + 静止期搜索 + 王安全/布局/进攻评估
+
+关键设计：
+- 迭代加深：从 1 层开始逐层加深，每层完整搜完才采纳结果；
+  超时就用上一个完整深度的最佳走法，绝不使用搜了一半的垃圾分
+- 静止期搜索(Quiescence)：叶子节点不直接静态评分，而是把双方
+  连续吃子算完再评分，避免"看不到自己刚走的子被吃"的送子行为
+- 王安全评估：老将出九宫扣大分，士象齐全有防守加成
 """
 import random
 import time
@@ -14,9 +20,9 @@ MATE_SCORE = 100000
 INF = MATE_SCORE * 10
 
 LEVELS = {
-    "easy":   {"depth": 1, "time": 0.4, "jitter": 60,  "rich_eval": False},
-    "medium": {"depth": 3, "time": 1.0, "jitter": 0,   "rich_eval": False},
-    "hard":   {"depth": 4, "time": 2.0, "jitter": 0,   "rich_eval": True},
+    "easy":   {"depth": 1, "time": 0.4, "jitter": 60, "rich_eval": False},
+    "medium": {"depth": 3, "time": 1.2, "jitter": 0,  "rich_eval": False},
+    "hard":   {"depth": 6, "time": 2.0, "jitter": 0,  "rich_eval": True},
 }
 
 # 兵的推进奖励表（红方视角；黑方翻转复用）：过河后越深入越高分
@@ -47,9 +53,23 @@ _HORSE_BONUS = (
     (0, 0, 0, 5, 10, 5, 0, 0, 0),
 )
 
+# 王的位置奖励（红方视角）：待在家里分最高，出九宫扣大分
+_KING_BONUS = (
+    (0, 0, 0, -80, -80, -80, 0, 0, 0),
+    (0, 0, 0, -60, -60, -60, 0, 0, 0),
+    (0, 0, 0, -40, -40, -40, 0, 0, 0),
+    (0, 0, 0, -20, -20, -20, 0, 0, 0),
+    (0, 0, 0, 0, 0, 0, 0, 0, 0),
+    (0, 0, 0, 0, 0, 0, 0, 0, 0),
+    (0, 0, 0, 0, 0, 0, 0, 0, 0),
+    (0, 0, 0, 5, 8, 5, 0, 0, 0),
+    (0, 0, 0, 10, 12, 10, 0, 0, 0),
+    (0, 0, 0, 15, 20, 15, 0, 0, 0),
+)
+
 
 class _SearchTimeout(Exception):
-    """搜索超时：立即中断整棵搜索树，保留目前已找到的最好走法"""
+    """搜索超时：立即中断整棵搜索树，外层用上一完整深度的结果"""
 
 
 class ChessAI:
@@ -62,46 +82,64 @@ class ChessAI:
     def set_level(self, level):
         cfg = LEVELS.get(level, LEVELS["medium"])
         self.level = level if level in LEVELS else "medium"
-        self.depth = cfg["depth"]
+        self.max_depth = cfg["depth"]
         self.time_limit = cfg["time"]
         self.jitter = cfg["jitter"]
         self.rich_eval = cfg["rich_eval"]
 
     # ---------- 对外接口 ----------
     def choose_move(self, board, color):
-        """返回 (from_pos, to_pos)；无棋可走返回 None。超时保留当前最好结果"""
+        """返回 (from_pos, to_pos)；无棋可走返回 None
+
+        迭代加深：1 -> max_depth 逐层搜索，每层完整搜完才更新最佳；
+        超时中断当前层，返回上一完整深度的结果。
+        """
         moves = self._ordered_moves(board, color)
         if not moves:
             return None
         self._deadline = time.monotonic() + self.time_limit
         self.nodes = 0
+        best = None       # (from, to)
+        best_score = -INF
+        for depth in range(1, self.max_depth + 1):
+            try:
+                score, move, ordered = self._search_root(board, color, depth, moves)
+            except _SearchTimeout:
+                break
+            if move is not None:
+                best, best_score = move, score
+                moves = ordered  # PV 排序：最佳走法排最前，加速下一层剪枝
+            if best_score >= MATE_SCORE - 100:
+                break  # 已找到必杀，不用继续加深
+        if best is None:
+            # 极端兜底：任何合法走法都比不走强
+            best = (moves[0][0].pos, moves[0][1])
+        return best
+
+    def _search_root(self, board, color, depth, moves):
+        """按指定深度完整搜索全部根走法；返回 (best_score, best_move, 排序后的走法)"""
+        alpha = -INF
         best = None
         best_score = -INF
-        alpha = -INF
-        # 同分时随机挑一个（初级尤其需要，避免每局一模一样）
-        try:
-            for piece, to in moves:
-                frm = piece.pos
-                state = self._fast_make(board, piece, to)
-                try:
-                    if board.is_in_check(color):  # 走完被将军 -> 非法
-                        continue
-                    score = -self._search(board, self.depth - 1, -INF, -alpha,
-                                          board.opponent(color), 1)
-                finally:
-                    self._fast_undo(board, state)  # 超时异常也要还原棋盘
-                if self.jitter:
-                    score += self._rng.uniform(-self.jitter, self.jitter)
-                # 注意：score 可能恰好等于 -INF（唯一活棋走向必败），
-                # 用 best is None 兜底，保证任何合法走法都能被选中
-                if best is None or score > best_score:
-                    best_score, best = score, (frm, to)
-                alpha = max(alpha, best_score)
-                if self._timed_out():
-                    break
-        except _SearchTimeout:
-            pass
-        return best
+        scored = []
+        for piece, to in moves:
+            frm = piece.pos
+            state = self._fast_make(board, piece, to)
+            try:
+                if board.is_in_check(color):  # 送将，非法
+                    continue
+                score = -self._search(board, depth - 1, -INF, -alpha,
+                                      board.opponent(color), 1)
+            finally:
+                self._fast_undo(board, state)
+            scored.append((score, (piece, to)))
+            # 用 None 兜底，分数恰好 -INF（唯一活棋必败）也必须能选中
+            if best is None or score > best_score:
+                best_score, best = score, (frm, to)
+            alpha = max(alpha, best_score)
+        scored.sort(key=lambda s: s[0], reverse=True)
+        ordered = [(p, t) for _, (p, t) in scored]
+        return best_score, best, ordered
 
     # ---------- 快速走子/撤销（不生成记谱、不进历史，大幅提速）----------
     @staticmethod
@@ -126,27 +164,26 @@ class ChessAI:
     def _search(self, board, depth, alpha, beta, color, ply):
         self.nodes += 1
         if self.nodes % 128 == 0 and self._timed_out():
-            raise _SearchTimeout()  # 立即中止整棵树，不再遍历剩余分支
+            raise _SearchTimeout()
         if board.find_king(color) is None:
             return -MATE_SCORE + ply
         if depth == 0:
-            return self._evaluate(board, color)
+            return self._quiesce(board, alpha, beta, color, ply)
 
         moves = self._ordered_moves(board, color)
         if not moves:
-            # 被将死或困毙都算输；ply 小者优先（更快取胜）
-            return -MATE_SCORE + ply
+            return -MATE_SCORE + ply  # 将死/困毙，ply 小者优先
 
         enemy = board.opponent(color)
         best = -INF
         for piece, to in moves:
             state = self._fast_make(board, piece, to)
             try:
-                if board.is_in_check(color):  # 送将，非法
+                if board.is_in_check(color):
                     continue
                 score = -self._search(board, depth - 1, -beta, -alpha, enemy, ply + 1)
             finally:
-                self._fast_undo(board, state)  # 超时异常也要还原棋盘
+                self._fast_undo(board, state)
             if score > best:
                 best = score
             if best > alpha:
@@ -154,6 +191,47 @@ class ChessAI:
             if alpha >= beta:
                 break
         return best
+
+    def _quiesce(self, board, alpha, beta, color, ply):
+        """静止期搜索：叶子节点把连续吃子算到底，防止'送子看不见'"""
+        self.nodes += 1
+        if self.nodes % 128 == 0 and self._timed_out():
+            raise _SearchTimeout()
+        if board.find_king(color) is None:
+            return -MATE_SCORE + ply
+
+        stand_pat = self._evaluate(board, color)
+        if stand_pat >= beta:
+            return beta
+        if stand_pat > alpha:
+            alpha = stand_pat
+
+        enemy = board.opponent(color)
+        # 只展开吃子走法（吃大优先），带 delta 剪枝
+        captures = []
+        for piece in board.all_pieces(color):
+            for to in board.get_pseudo_legal_moves(piece):
+                target = board.grid[to[1]][to[0]]
+                if target is not None:
+                    captures.append((target.value, piece, to))
+        captures.sort(key=lambda c: c[0], reverse=True)
+
+        for victim_value, piece, to in captures:
+            # delta 剪枝：吃了也追不回分差就不用算了
+            if stand_pat + victim_value + 60 < alpha:
+                continue
+            state = self._fast_make(board, piece, to)
+            try:
+                if board.is_in_check(color):
+                    continue
+                score = -self._quiesce(board, -beta, -alpha, enemy, ply + 1)
+            finally:
+                self._fast_undo(board, state)
+            if score >= beta:
+                return beta
+            if score > alpha:
+                alpha = score
+        return alpha
 
     # ---------- 走法生成与排序 ----------
     def _ordered_moves(self, board, color):
@@ -188,12 +266,14 @@ class ChessAI:
 
     @staticmethod
     def _positional(piece):
+        row = piece.row if piece.color == RED_SIDE else BOARD_ROWS - 1 - piece.row
         if piece.piece_type == SOLDIER:
-            row = piece.row if piece.color == RED_SIDE else BOARD_ROWS - 1 - piece.row
             return _SOLDIER_BONUS[row][piece.col]
         if piece.piece_type == HORSE:
-            row = piece.row if piece.color == RED_SIDE else BOARD_ROWS - 1 - piece.row
             return _HORSE_BONUS[row][piece.col]
+        if piece.piece_type == KING:
+            # 老将出宫门扣大分，杜绝"无厘头出老将"
+            return _KING_BONUS[row][piece.col]
         if piece.piece_type in (ROOK, CANNON):
             if piece.col == 4:
                 return 10
@@ -202,15 +282,18 @@ class ChessAI:
         return 0
 
     def _rich_eval(self, board, color):
-        """高级评估：布局意识 + 进攻意识"""
+        """高级评估：王安全 + 布局意识 + 进攻意识"""
         enemy = board.opponent(color)
         score = 0
 
-        # 机动性：可走步数越多越好
-        my_moves = 0
-        enemy_moves = 0
-        my_threat = 0      # 我威胁（可吃）的对方子力总价值
-        enemy_threat = 0   # 对方威胁我的子力总价值
+        # 王安全：士象齐全有防守加成
+        for ptype, bonus in ((ADVISOR, 12), (ELEPHANT, 12)):
+            score += bonus * sum(1 for p in board.all_pieces(color) if p.piece_type == ptype)
+            score -= bonus * sum(1 for p in board.all_pieces(enemy) if p.piece_type == ptype)
+
+        # 机动性 + 威胁值 + 压制将门
+        my_moves = enemy_moves = 0
+        my_threat = enemy_threat = 0
         enemy_king = board.find_king(enemy)
         enemy_king_zone = set()
         if enemy_king is not None:
@@ -232,7 +315,6 @@ class ChessAI:
                 if piece.row != home_row:
                     score += 8 if mine else -8
 
-            # 进攻意识：这步能吃到什么
             for (tc, tr) in pseudo:
                 target = board.grid[tr][tc]
                 if target is not None and target.color != piece.color:
@@ -240,14 +322,13 @@ class ChessAI:
                         my_threat += target.value // 12
                     else:
                         enemy_threat += target.value // 12
-                # 压制将门：威胁到对方将周围
                 if mine and (tc, tr) in enemy_king_zone:
                     score += 6
 
         score += (my_threat - enemy_threat)
         score += (my_moves - enemy_moves)
 
-        # 将军奖励（当前直接把对方将死的攻势）
+        # 将军奖励（当前直接将军的攻势）
         if enemy_king is not None and board.is_square_attacked(
                 enemy_king.col, enemy_king.row, color):
             score += 50
