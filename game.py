@@ -424,6 +424,8 @@ class DualView:
 
         red_rect = rects[RED_SIDE]
         flags = 0 if FIXED_MAXIMIZED else pygame.RESIZABLE
+        self._base_caption = base_caption
+        self.content_swapped = False  # 内容对调：主窗口显示黑方视角、副窗口显示红方视角
         if FIXED_MAXIMIZED and RED_SIDE in self._target_work:
             # 红方固定在主屏：直接按其工作区尺寸创建窗口，
             # pygame 显示表面一步到位，之后走红方快速渲染路径（blit+flip）
@@ -483,6 +485,55 @@ class DualView:
             print(f"创建第二个窗口失败，退化为单窗口双棋盘: {exc}")
             self.failed = True
             self._black = None
+
+        if not self.failed:
+            self._auto_assign_views()
+            self._apply_captions()
+
+    # ---------- 视角分配（窗口不动，内容可对调）----------
+    def view_side_of(self, window_side):
+        """某个窗口当前显示哪一方的视角"""
+        if not self.content_swapped:
+            return window_side
+        return BLACK_SIDE if window_side == RED_SIDE else RED_SIDE
+
+    def toggle_content_swap(self):
+        """B 键：对调两个窗口显示的红黑视角（窗口本身不动，只换内容）"""
+        self.content_swapped = not self.content_swapped
+        self._apply_captions()
+        return self.content_swapped
+
+    def _apply_captions(self):
+        """按当前视角分配刷新两个窗口的标题"""
+        try:
+            pygame.display.set_caption(
+                f"{self._base_caption} - {self.CAPTION_SUFFIX[self.view_side_of(RED_SIDE)]}")
+        except Exception:
+            pass
+        if self._black is not None:
+            try:
+                self.sdl.SDL_SetWindowTitle(
+                    self._black.handle,
+                    f"{self._base_caption} - {self.CAPTION_SUFFIX[self.view_side_of(BLACK_SIDE)]}".encode("utf-8"))
+            except Exception:
+                pass
+
+    def _auto_assign_views(self):
+        """启动时按窗口实际所在屏幕分配视角：主屏上的窗口显示红方"""
+        if sys.platform != "win32":
+            return
+        try:
+            monitors = _enum_monitors_win32()
+            primary = [m for m in monitors if m[1].left == 0 and m[1].top == 0]
+            if not primary:
+                return
+            primary_hmon = primary[0][0]
+            user32 = ctypes.windll.user32
+            black_hmon = user32.MonitorFromWindow(wintypes.HWND(self._black.hwnd), 0)
+            # 黑方窗口落在主屏 -> 对调内容，让主屏窗口显示红方视角
+            self.content_swapped = (black_hmon == primary_hmon)
+        except Exception:
+            pass
 
     def _make_event_watch(self):
         """创建 SDL 事件监视回调，捕获黑方窗口的缩放 / 关闭事件。"""
@@ -609,17 +660,6 @@ class DualView:
             ctypes.windll.user32.SetForegroundWindow(wintypes.HWND(self._red_id))
         except Exception:
             pass
-
-    def swap_screens(self):
-        """把红/黑两个窗口的屏幕对调（运行时按 B 调用）"""
-        self._target_work = {RED_SIDE: self._target_work.get(BLACK_SIDE),
-                             BLACK_SIDE: self._target_work.get(RED_SIDE)}
-        self._target_hmon = {RED_SIDE: self._target_hmon.get(BLACK_SIDE),
-                             BLACK_SIDE: self._target_hmon.get(RED_SIDE)}
-        self._target_display = {RED_SIDE: self._target_display.get(BLACK_SIDE),
-                                BLACK_SIDE: self._target_display.get(RED_SIDE)}
-        for side in (RED_SIDE, BLACK_SIDE):
-            self._maximize_side(side)
 
     def _maximize_side(self, side):
         """把窗口强制放到目标显示器的工作区并标记最大化；校验所在屏，不对就重试"""
@@ -1194,7 +1234,9 @@ class ChineseChessGame:
                         continue
                     canvas_pos = self._to_canvas(pos, side)
                     if canvas_pos is not None:
-                        x, y, persp = canvas_pos
+                        x, y, _ = canvas_pos
+                        # 视角按内容分配（可能已对调），坐标换算仍按窗口视口
+                        persp = self.dual_view.view_side_of(side)
                         if self.ui.handle_scrollbar_press((x, y), len(self.board.history)):
                             continue
                         self.handle_mouse_click((x, y), persp)
@@ -1346,12 +1388,10 @@ class ChineseChessGame:
             return
 
         if key == pygame.K_b:
-            # 红黑窗口换屏（双窗口模式）
+            # 红黑视角对调（双窗口模式：窗口不动，只交换两边显示的内容）
             if self.dual_view is not None:
-                self.dual_view.swap_screens()
-                self._update_viewports()
+                self.dual_view.toggle_content_swap()
                 self._state_dirty = True
-                self._scale_dirty = True
             return
 
         if key == pygame.K_a:
@@ -1653,11 +1693,14 @@ class ChineseChessGame:
                 }
                 self._state_dirty = True
             if self._state_dirty:
-                for perspective in (RED_SIDE, BLACK_SIDE):
-                    self._draw_view(self._view_canvases[perspective], perspective)
-            for perspective in (RED_SIDE, BLACK_SIDE):
+                for window_side in (RED_SIDE, BLACK_SIDE):
+                    # 每个窗口画它被分配的视角（内容可对调）
+                    self._draw_view(
+                        self._view_canvases[window_side],
+                        self.dual_view.view_side_of(window_side))
+            for window_side in (RED_SIDE, BLACK_SIDE):
                 self.dual_view.present(
-                    perspective, self._view_canvases[perspective], self.viewports[perspective]
+                    window_side, self._view_canvases[window_side], self.viewports[window_side]
                 )
             # 红方窗口是 pygame 主窗口：blit 完要 flip 才会显示；
             # 黑方窗口在 present 里已经用 SDL_UpdateWindowSurface 刷新过了
