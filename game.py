@@ -16,6 +16,7 @@ from components.ui import UI
 from components.resources import ResourceManager
 from components.audio import AudioManager
 from components.ai import ChessAI
+from components.ai_book import OpeningBook
 
 
 def enable_dpi_awareness():
@@ -1028,6 +1029,10 @@ class ChineseChessGame:
         self._robot_result = None     # 后台线程的思考结果 (from_pos, to_pos)
         self._robot_gen = 0           # 思考任务代数：局面变化后旧结果作废
         self._robot_retries = 0       # 思考异常时的重试计数（防止软锁）
+        # 开局棋谱库：从实战中学习（记录机器人开局走法与胜负，下局按胜率选棋）
+        self.book = OpeningBook(os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "res", "ai_book.json"))
+        self._book_trace = []         # 本局机器人开局走法 [(board_key, move_key)]
         # WSLg/Wayland 会丢弃零星提交的单帧：关键操作后连续强刷若干帧
         self._repaint_boost = 0
 
@@ -1265,6 +1270,7 @@ class ChineseChessGame:
         self.end_reason = ""
         self._robot_pending = False
         self._robot_gen += 1  # 局面变了，进行中的思考结果作废
+        self._book_trace = []  # 新一局，重新记录机器人开局走法
         self.audio.stop_music()
         self.update_display()
 
@@ -1553,6 +1559,13 @@ class ChineseChessGame:
 
     def execute_move(self, piece, to_pos):
         """执行走子并检查胜负"""
+        # 机器人开局走法记账（走子前的局面 + 走法，终局时按胜负回写棋谱库）
+        if self.robot_side is not None and piece.color == self.robot_side \
+                and len(self.board.history) < self.book.max_plies:
+            self._book_trace.append((
+                OpeningBook.board_key(self.board, self.robot_side),
+                OpeningBook.move_key(piece.pos, to_pos)))
+
         record = self.board.make_move(piece, to_pos[0], to_pos[1])
         if record is None:
             return False
@@ -1667,6 +1680,16 @@ class ChineseChessGame:
         # 短暂停顿，让玩家先看到自己刚走的那步
         if time.monotonic() - self._robot_since < 0.4:
             return
+        # 开局阶段先查学到的棋谱：命中就直接走（秒出且是历史验证过的好棋）
+        book_move = self.book.pick(self.board, self.robot_side)
+        if book_move is not None:
+            self._robot_pending = False
+            piece = self.board.get_piece(*book_move[0])
+            if piece is not None and piece.color == self.robot_side:
+                self._robot_retries = 0
+                self.execute_move(piece, book_move[1])
+                self._state_dirty = True
+                return
         self._robot_pending = False
         self._robot_thinking = True
         self._robot_think_start = time.monotonic()
@@ -1714,6 +1737,10 @@ class ChineseChessGame:
         self.text = "RED WINS" if winner == RED_SIDE else "BLACK WINS"
         self.audio.pause_music()
         self.audio.play_lose()
+        # 把本局机器人的开局走法按胜负回写棋谱库（机器学习）
+        if self.robot_side is not None and self._book_trace:
+            self.book.record_game(self._book_trace, winner == self.robot_side)
+            self._book_trace = []
 
     def undo_move(self):
         """悔棋；人机模式下一次撤销双方各一步，回到人类回合"""
@@ -1722,12 +1749,16 @@ class ChineseChessGame:
 
         self._robot_pending = False
         self._robot_gen += 1  # 局面变了，进行中的思考结果作废
-        self.board.undo()
+        rec = self.board.undo()
+        if rec is not None and rec.by_robot and self._book_trace:
+            self._book_trace.pop()  # 悔掉的机器人走法不计入学习
         self.current_turn = self.board.opponent(self.current_turn)
         # 继续回退直到轮到人类走子（跳过机器人的那步）
         while self.board.history and self.robot_side is not None \
                 and self.current_turn == self.robot_side:
-            self.board.undo()
+            rec = self.board.undo()
+            if rec is not None and rec.by_robot and self._book_trace:
+                self._book_trace.pop()
             self.current_turn = self.board.opponent(self.current_turn)
 
         self.ui.reset_move_scroll()
