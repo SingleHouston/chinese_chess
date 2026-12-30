@@ -554,23 +554,26 @@ class DualView:
     def _auto_assign_views(self):
         """按窗口实际所在屏幕分配视角，保证「主屏窗口显示红方」。
 
-        任何一个 HWND 获取失败时保持默认（红主黑副），不做猜测。
+        纯 SDL 实现（Windows / WSL / Linux 通用）：主屏 = SDL 边界原点为 (0,0) 的
+        显示器；黑方窗口落在主屏而红方窗口不在时对调内容。
         """
-        if sys.platform != "win32":
-            return
         try:
-            monitors = _enum_monitors_win32()
-            primary = [m for m in monitors if m[1].left == 0 and m[1].top == 0]
-            red_hwnd = self._hwnd(RED_SIDE)
-            black_hwnd = self._black.hwnd if self._black is not None else None
-            if not primary or not red_hwnd or not black_hwnd:
+            rect = (ctypes.c_int * 4)()
+            count = max(1, self.sdl.SDL_GetNumVideoDisplays())
+            primary_idx = 0
+            for idx in range(count):
+                if self.sdl.SDL_GetDisplayBounds(idx, rect) == 0 \
+                        and rect[0] == 0 and rect[1] == 0:
+                    primary_idx = idx
+                    break
+            if self._red_view is None or self._black is None:
                 return
-            primary_hmon = primary[0][0]
-            user32 = ctypes.windll.user32
-            red_hmon = user32.MonitorFromWindow(wintypes.HWND(red_hwnd), 0)
-            black_hmon = user32.MonitorFromWindow(wintypes.HWND(black_hwnd), 0)
+            red_idx = self.sdl.SDL_GetWindowDisplayIndex(self._red_view.handle)
+            black_idx = self.sdl.SDL_GetWindowDisplayIndex(self._black.handle)
+            if red_idx < 0 or black_idx < 0:
+                return  # 检测失败保持默认，不做猜测
             # 黑方窗口在主屏、红方窗口不在 -> 对调内容，让主屏窗口显示红方视角
-            self.content_swapped = (black_hmon == primary_hmon and red_hmon != primary_hmon)
+            self.content_swapped = (black_idx == primary_idx and red_idx != primary_idx)
             self._apply_captions()
         except Exception:
             pass
