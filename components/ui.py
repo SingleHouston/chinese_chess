@@ -360,17 +360,14 @@ class UI:
             warn = self.bottom_font.render(self.tr("check"), True, HIGHLIGHT_COLOR)
             screen.blit(warn, warn.get_rect(center=(self.play_width // 2, board_bottom + 50)))
 
-    def draw_sidebar(self, screen, status_line=None):
-        """绘制侧边栏；status_line 为面板副标题（如对弈模式/机器人等级）"""
+    def draw_sidebar(self, screen):
+        """绘制侧边栏"""
         pygame.draw.rect(screen, BORDER_COLOR,
                          rect=(self.play_width + 1, 0, self.sidebar_width, self.height),
                          width=1)
 
         header = self.status_font.render(self.tr("panel"), True, SCORE_COLOR)
         screen.blit(header, self.header_pos)
-        if status_line:
-            sub = self.subtitle_font.render(status_line, True, HIGHLIGHT_COLOR)
-            screen.blit(sub, (self.header_pos[0], self.header_pos[1] + 30))
 
     def draw_instructions(self, screen, color):
         """绘制操作说明（只显示当前语言的一列说明，按键列右对齐）"""
@@ -448,8 +445,12 @@ class UI:
         rows = min(2, (count + per_row - 1) // per_row)
         return rows * row_step
 
-    def draw_history_area(self, screen, history, captured_by_red, captured_by_black):
-        """绘制吃子与棋谱记录区域；吃子区按实际占用压缩，空间留给棋谱"""
+    def draw_history_area(self, screen, history, captured_by_red, captured_by_black,
+                          status_line=None):
+        """绘制吃子与棋谱记录区域；吃子区按实际占用压缩，空间留给棋谱。
+
+        status_line：棋谱区顶部常驻的对弈模式/机器人等级提示（亮金色）
+        """
         x, y = self.history_area_pos
         w, h = self.history_area_size
         pygame.draw.rect(screen, SCORE_COLOR, (x, y, w, h), width=1)
@@ -477,6 +478,11 @@ class UI:
 
         # 棋谱列表区域：从标题下方一直到面板底部，每帧按实际高度更新
         list_top = divider_y + 34
+        if status_line:
+            # 对弈模式/机器人等级常驻提示（亮金色，与棋盘黄色系一致）
+            status_img = self.subtitle_font.render(status_line, True, HIGHLIGHT_COLOR)
+            screen.blit(status_img, (x + pad, list_top))
+            list_top += 24
         self.moves_list_rect = pygame.Rect(
             x + 2, list_top, w - 4, max(0, y + h - list_top - 8))
         self.max_visible_rounds = max(1, self.moves_list_rect.height // self.line_height)

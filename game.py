@@ -1772,7 +1772,7 @@ class ChineseChessGame:
 
         self.ui.draw_game_area(surface)
         if not compact:
-            self.ui.draw_sidebar(surface, self._robot_panel_line())
+            self.ui.draw_sidebar(surface)
 
         last_move = self.board.history[-1] if self.board.history else None
         self.ui.draw_last_move(surface, last_move)
@@ -1812,6 +1812,7 @@ class ChineseChessGame:
             surface, self.board.history,
             self.board.captured_by(RED_SIDE),
             self.board.captured_by(self.board.opponent(RED_SIDE)),
+            self._robot_panel_line(),
         )
 
         if self.game_over:
