@@ -568,10 +568,19 @@ class DualView:
     def _auto_assign_views(self):
         """按窗口实际所在屏幕分配视角，尽量保证「主屏窗口显示红方」。
 
-        检测顺序：SDL 窗口所在显示器编号 -> 窗口坐标落入的显示器边界 ->
-        WSL/Wayland 启发式（后创建的黑方窗口通常被合成器放到当前活动的主屏）。
-        拿不准时按 B 手动对调即可。
+        Windows 原生：用 SDL 显示器编号检测，可信。
+        WSLg/Wayland：合成器接管窗口摆放，SDL 上报的位置不可信（实测会
+        把叠在主屏的黑方窗口报成在副屏），此时按"后创建的黑方窗口在主屏"
+        的启发式直接对调内容；显示反了按 B 手动切换。
         """
+        if sys.platform != "win32":
+            self.content_swapped = True
+            self._apply_captions()
+            if DEBUG:
+                print("[dualview] non-Windows (WSL/Wayland): "
+                      "compositor owns placement, default content_swapped=True")
+            return
+
         swapped = None
         red_idx = black_idx = primary_idx = -1
         try:
@@ -589,33 +598,9 @@ class DualView:
                 black_idx = self.sdl.SDL_GetWindowDisplayIndex(self._black.handle)
                 if red_idx >= 0 and black_idx >= 0 and red_idx != black_idx:
                     swapped = (black_idx == primary_idx)
-
-            if swapped is None and self._red_view is not None and self._black is not None:
-                # 用窗口中心坐标落点估算（某些平台 display index 不可靠）
-                def _disp_of(handle):
-                    x, y, w, h = (ctypes.c_int(0), ctypes.c_int(0),
-                                  ctypes.c_int(0), ctypes.c_int(0))
-                    self.sdl.SDL_GetWindowPosition(handle, ctypes.byref(x), ctypes.byref(y))
-                    self.sdl.SDL_GetWindowSize(handle, ctypes.byref(w), ctypes.byref(h))
-                    cx, cy = x.value + w.value // 2, y.value + h.value // 2
-                    r = (ctypes.c_int * 4)()
-                    for i in range(count):
-                        if self.sdl.SDL_GetDisplayBounds(i, r) != 0:
-                            continue
-                        if r[0] <= cx < r[0] + r[2] and r[1] <= cy < r[1] + r[3]:
-                            return i
-                    return -1
-                red_idx = _disp_of(self._red_view.handle)
-                black_idx = _disp_of(self._black.handle)
-                if red_idx >= 0 and black_idx >= 0 and red_idx != black_idx:
-                    swapped = (black_idx == primary_idx)
         except Exception:
             pass
 
-        if swapped is None and sys.platform != "win32":
-            # WSLg/Wayland：窗口不能自己定位，后创建的黑方窗口基本都会落在
-            # 当前活动（主）屏上，按此默认对调内容
-            swapped = True
         if DEBUG:
             print(f"[dualview] displays={count} primary={primary_idx} "
                   f"red_on={red_idx} black_on={black_idx} swapped={self.content_swapped}->{swapped}")
