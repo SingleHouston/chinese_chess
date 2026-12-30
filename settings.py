@@ -5,9 +5,8 @@ TWO_WINDOW = True       # 有副屏时：红方主屏、黑方副屏两个独立
 DEFAULT_LANG = "zh"     # 界面语言: "zh" 中文 / "en" English（游戏内可按 L 或点击 中/EN 按钮切换）
 FIXED_MAXIMIZED = True  # 启动后窗口最大化且禁止调整大小（双窗口时红/黑各占一块屏）
 SWAP_SCREENS = False    # 红黑窗口屏幕对调（实际接线/枚举顺序与预期相反时改 True，游戏内按 B 也可切换）
-ROBOT_SIDE = 'black'    # 机器人执棋方: None=关闭人机 / 'red' / 'black'（游戏内按 A 开关）
-ROBOT_DEPTH = 3         # 机器人搜索深度（层数），越大越强也越慢
-ROBOT_TIME_LIMIT = 1.0  # 机器人每步最长思考时间（秒）
+ROBOT_SIDE = 'black'    # 机器人执棋方: None=关闭人机 / 'red' / 'black'（游戏内按 A 切换难度/关闭）
+ROBOT_DIFFICULTY = "medium"  # 机器人难度: "easy" 初级(1层) / "medium" 中级(3层) / "hard" 高级(4层+进攻布局评估)
 
 # 颜色定义
 BLACK = (0, 0, 0)
@@ -110,7 +109,7 @@ INSTRUCTIONS = [
     ("M", "静音", "Mute"),
     ("L", "语言切换", "Language"),
     ("B", "换屏", "Swap Screens"),
-    ("A", "人机开关", "AI On/Off"),
+    ("A", "人机/难度", "AI/Level"),
     ("D", "双棋盘切换", "Dual View"),
     ("T", "双窗口切换", "Two Windows"),
     ("ESC", "退出", "Quit"),

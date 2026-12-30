@@ -892,7 +892,9 @@ class ChineseChessGame:
 
         # 机器人对弈：robot_side=None 关闭；'red'/'black' 表示 AI 执哪方
         self.robot_side = ROBOT_SIDE
-        self.ai = ChessAI(depth=ROBOT_DEPTH, time_limit=ROBOT_TIME_LIMIT)
+        self.robot_level = ROBOT_DIFFICULTY
+        self._robot_home_side = ROBOT_SIDE if ROBOT_SIDE in (RED_SIDE, BLACK_SIDE) else BLACK_SIDE
+        self.ai = ChessAI(level=self.robot_level)
         self._robot_pending = False   # 是否轮到机器人且等待其思考
         self._robot_since = 0.0       # 开始等待的时间点（让玩家先看到自己刚走的那步）
 
@@ -1347,13 +1349,8 @@ class ChineseChessGame:
             return
 
         if key == pygame.K_a:
-            # 人机对弈开关：默认机器人执黑
-            self.robot_side = None if self.robot_side is not None else BLACK_SIDE
-            self._robot_pending = False
-            if self.robot_side is not None and self.current_turn == self.robot_side \
-                    and not self.is_paused and not self.game_over:
-                self._schedule_robot()
-            self._state_dirty = True
+            # 人机对弈循环：关闭 -> 初级 -> 中级 -> 高级 -> 关闭
+            self._cycle_robot_level()
             return
 
         if key == pygame.K_d:
@@ -1445,6 +1442,26 @@ class ChineseChessGame:
         return True
 
     # ---------- 机器人对弈 ----------
+    _ROBOT_CYCLE = (None, "easy", "medium", "hard")
+
+    def _cycle_robot_level(self):
+        """A 键：关闭 -> 初级 -> 中级 -> 高级 -> 关闭"""
+        cur = None if self.robot_side is None else self.robot_level
+        try:
+            nxt = self._ROBOT_CYCLE[(self._ROBOT_CYCLE.index(cur) + 1) % len(self._ROBOT_CYCLE)]
+        except ValueError:
+            nxt = "easy"
+        if nxt is None:
+            self.robot_side = None
+            self._robot_pending = False
+        else:
+            self.robot_level = nxt
+            self.ai.set_level(nxt)
+            self.robot_side = self._robot_home_side
+            if self.current_turn == self.robot_side and not self.is_paused and not self.game_over:
+                self._schedule_robot()
+        self._state_dirty = True
+
     def _maybe_schedule_robot(self):
         """轮到机器人且对局进行中时，安排它思考（带一点延迟，让玩家看清自己刚走的棋）"""
         if self.robot_side is None or self.game_over or self.is_paused:
@@ -1525,7 +1542,8 @@ class ChineseChessGame:
             color = HIGHLIGHT_COLOR
         else:
             side_name = self.ui.tr("black") if self.robot_side == BLACK_SIDE else self.ui.tr("red")
-            text = f"{self.ui.tr('robot_on')} {side_name}"
+            level_name = self.ui.tr(f"level_{self.robot_level}")
+            text = f"{self.ui.tr('robot_on')} {side_name}·{level_name}"
             color = GRAY
         img = self.ui.subtitle_font.render(text, True, color)
         surface.blit(img, img.get_rect(center=(self.ui.play_width // 2, 74)))

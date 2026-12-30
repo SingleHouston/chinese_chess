@@ -38,6 +38,9 @@ TEXTS = {
         "robot_on": "人机对弈·AI执",
         "red": "红",
         "black": "黑",
+        "level_easy": "初级",
+        "level_medium": "中级",
+        "level_hard": "高级",
     },
     "en": {
         "title": "Chinese Chess",
@@ -61,6 +64,9 @@ TEXTS = {
         "robot_on": "VS AI · AI plays",
         "red": "RED",
         "black": "BLACK",
+        "level_easy": "Easy",
+        "level_medium": "Medium",
+        "level_hard": "Hard",
     },
 }
 
