@@ -1,6 +1,8 @@
+import copy
 import ctypes
 import os
 import sys
+import threading
 import time
 import pygame
 from pygame import mixer
@@ -897,6 +899,9 @@ class ChineseChessGame:
         self.ai = ChessAI(level=self.robot_level)
         self._robot_pending = False   # 是否轮到机器人且等待其思考
         self._robot_since = 0.0       # 开始等待的时间点（让玩家先看到自己刚走的那步）
+        self._robot_thinking = False  # 后台线程正在思考
+        self._robot_result = None     # 后台线程的思考结果 (from_pos, to_pos)
+        self._robot_gen = 0           # 思考任务代数：局面变化后旧结果作废
 
     @staticmethod
     def _detect_display_count():
@@ -1131,6 +1136,7 @@ class ChineseChessGame:
         self.winner = None
         self.end_reason = ""
         self._robot_pending = False
+        self._robot_gen += 1  # 局面变了，进行中的思考结果作废
         self.audio.stop_music()
         self.update_display()
 
@@ -1454,6 +1460,7 @@ class ChineseChessGame:
         if nxt is None:
             self.robot_side = None
             self._robot_pending = False
+            self._robot_gen += 1  # 关闭人机，进行中的思考结果作废
         else:
             self.robot_level = nxt
             self.ai.set_level(nxt)
@@ -1475,26 +1482,47 @@ class ChineseChessGame:
         self._state_dirty = True
 
     def _run_robot(self):
-        """机器人思考并走子（阻塞约 ROBOT_TIME_LIMIT 秒）"""
+        """机器人思考（后台线程，不阻塞界面）并落地结果"""
+        # 应用思考结果（带代数校验：期间悔棋/重开则作废）
+        if self._robot_result is not None and not self._robot_thinking:
+            result, gen = self._robot_result
+            self._robot_result = None
+            if gen == self._robot_gen and not self.game_over \
+                    and self.robot_side is not None and self.current_turn == self.robot_side:
+                from_pos, to_pos = result
+                piece = self.board.get_piece(*from_pos)
+                if piece is not None and piece.color == self.robot_side:
+                    self.execute_move(piece, to_pos)
+            self._state_dirty = True
+
         if not self._robot_pending:
             return
         if self.game_over or self.is_paused or self.robot_side is None \
                 or self.current_turn != self.robot_side:
             self._robot_pending = False
             return
+        if self._robot_thinking:
+            return  # 上一个思考线程还没结束
         # 短暂停顿，让玩家先看到自己刚走的那步
         if time.monotonic() - self._robot_since < 0.4:
             return
         self._robot_pending = False
-        try:
-            move = self.ai.choose_move(self.board, self.robot_side)
-        except Exception as exc:
-            print(f"机器人思考失败: {exc}")
-            move = None
-        if move is not None:
-            piece, to_pos = move
-            self.execute_move(piece, to_pos)
-        self._state_dirty = True
+        self._robot_thinking = True
+        self._robot_gen += 1
+        gen = self._robot_gen
+        snapshot = copy.deepcopy(self.board)  # 线程只读快照，不碰真实棋盘
+        side = self.robot_side
+
+        def _think():
+            try:
+                move = self.ai.choose_move(snapshot, side)
+            except Exception as exc:
+                print(f"机器人思考失败: {exc}")
+                move = None
+            self._robot_result = (move, gen)
+            self._robot_thinking = False
+
+        threading.Thread(target=_think, daemon=True).start()
 
     def end_game(self, winner, reason):
         """结束对局"""
@@ -1512,6 +1540,7 @@ class ChineseChessGame:
             return
 
         self._robot_pending = False
+        self._robot_gen += 1  # 局面变了，进行中的思考结果作废
         self.board.undo()
         self.current_turn = self.board.opponent(self.current_turn)
         # 继续回退直到轮到人类走子（跳过机器人的那步）

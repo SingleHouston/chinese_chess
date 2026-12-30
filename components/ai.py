@@ -48,6 +48,10 @@ _HORSE_BONUS = (
 )
 
 
+class _SearchTimeout(Exception):
+    """搜索超时：立即中断整棵搜索树，保留目前已找到的最好走法"""
+
+
 class ChessAI:
     def __init__(self, level="medium"):
         self.nodes = 0
@@ -65,7 +69,7 @@ class ChessAI:
 
     # ---------- 对外接口 ----------
     def choose_move(self, board, color):
-        """返回 (piece, (col, row))；无棋可走返回 None"""
+        """返回 (from_pos, to_pos)；无棋可走返回 None。超时保留当前最好结果"""
         moves = self._ordered_moves(board, color)
         if not moves:
             return None
@@ -75,21 +79,26 @@ class ChessAI:
         best_score = -INF
         alpha = -INF
         # 同分时随机挑一个（初级尤其需要，避免每局一模一样）
-        for piece, to in moves:
-            state = self._fast_make(board, piece, to)
-            if board.is_in_check(color):  # 走完被将军 -> 非法
-                self._fast_undo(board, state)
-                continue
-            score = -self._search(board, self.depth - 1, -INF, -alpha,
-                                  board.opponent(color), 1)
-            self._fast_undo(board, state)
-            if self.jitter:
-                score += self._rng.uniform(-self.jitter, self.jitter)
-            if score > best_score:
-                best_score, best = score, (piece, to)
-            alpha = max(alpha, best_score)
-            if self._timed_out():
-                break
+        try:
+            for piece, to in moves:
+                frm = piece.pos
+                state = self._fast_make(board, piece, to)
+                try:
+                    if board.is_in_check(color):  # 走完被将军 -> 非法
+                        continue
+                    score = -self._search(board, self.depth - 1, -INF, -alpha,
+                                          board.opponent(color), 1)
+                finally:
+                    self._fast_undo(board, state)  # 超时异常也要还原棋盘
+                if self.jitter:
+                    score += self._rng.uniform(-self.jitter, self.jitter)
+                if score > best_score:
+                    best_score, best = score, (frm, to)
+                alpha = max(alpha, best_score)
+                if self._timed_out():
+                    break
+        except _SearchTimeout:
+            pass
         return best
 
     # ---------- 快速走子/撤销（不生成记谱、不进历史，大幅提速）----------
@@ -114,8 +123,8 @@ class ChessAI:
 
     def _search(self, board, depth, alpha, beta, color, ply):
         self.nodes += 1
-        if self.nodes % 256 == 0 and self._timed_out():
-            return 0
+        if self.nodes % 128 == 0 and self._timed_out():
+            raise _SearchTimeout()  # 立即中止整棵树，不再遍历剩余分支
         if board.find_king(color) is None:
             return -MATE_SCORE + ply
         if depth == 0:
@@ -130,11 +139,12 @@ class ChessAI:
         best = -INF
         for piece, to in moves:
             state = self._fast_make(board, piece, to)
-            if board.is_in_check(color):  # 送将，非法
-                self._fast_undo(board, state)
-                continue
-            score = -self._search(board, depth - 1, -beta, -alpha, enemy, ply + 1)
-            self._fast_undo(board, state)
+            try:
+                if board.is_in_check(color):  # 送将，非法
+                    continue
+                score = -self._search(board, depth - 1, -beta, -alpha, enemy, ply + 1)
+            finally:
+                self._fast_undo(board, state)  # 超时异常也要还原棋盘
             if score > best:
                 best = score
             if best > alpha:
