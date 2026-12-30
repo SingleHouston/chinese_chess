@@ -1024,6 +1024,7 @@ class ChineseChessGame:
         self._robot_pending = False   # 是否轮到机器人且等待其思考
         self._robot_since = 0.0       # 开始等待的时间点（让玩家先看到自己刚走的那步）
         self._robot_thinking = False  # 后台线程正在思考
+        self._robot_think_start = 0.0 # 本次思考开始时间（看门狗用）
         self._robot_result = None     # 后台线程的思考结果 (from_pos, to_pos)
         self._robot_gen = 0           # 思考任务代数：局面变化后旧结果作废
         self._robot_retries = 0       # 思考异常时的重试计数（防止软锁）
@@ -1618,10 +1619,13 @@ class ChineseChessGame:
             result, gen = self._robot_result
             self._robot_result = None
             if result is None:
-                # 机器人无棋可走（此时应已终局）或思考异常
-                if not self.game_over and self.robot_side is not None \
+                # 机器人无棋可走 -> 判负；思考异常但还有棋 -> 重试
+                if self.robot_side is not None \
+                        and not self.board.has_legal_moves(self.robot_side):
+                    if not self.game_over:
+                        self._end_robot_no_moves()
+                elif not self.game_over and self.robot_side is not None \
                         and self.current_turn == self.robot_side \
-                        and self.board.has_legal_moves(self.robot_side) \
                         and self._robot_retries < 2:
                     self._robot_retries += 1
                     print(f"[robot] 思考未出招，重试 {self._robot_retries}/2")
@@ -1637,19 +1641,34 @@ class ChineseChessGame:
                     self.execute_move(piece, to_pos)
             self._state_dirty = True
 
+        # 看门狗：思考超时未出招 -> 快速走法顶替；无棋可走 -> 判负
+        if self._robot_thinking:
+            if time.monotonic() - self._robot_think_start > ROBOT_TIMEOUT:
+                self._robot_gen += 1      # 作废线程结果（落地时代数不匹配会被丢弃）
+                self._robot_thinking = False
+                self._robot_result = None
+                print(f"[robot] 思考超过 {ROBOT_TIMEOUT}s，用快速走法顶替")
+                move = self._quick_move(self.robot_side)
+                if move is None:
+                    self._end_robot_no_moves()
+                else:
+                    self._robot_retries = 0
+                    self.execute_move(move[0], move[1])
+                self._state_dirty = True
+            return
+
         if not self._robot_pending:
             return
         if self.game_over or self.is_paused or self.robot_side is None \
                 or self.current_turn != self.robot_side:
             self._robot_pending = False
             return
-        if self._robot_thinking:
-            return  # 上一个思考线程还没结束
         # 短暂停顿，让玩家先看到自己刚走的那步
         if time.monotonic() - self._robot_since < 0.4:
             return
         self._robot_pending = False
         self._robot_thinking = True
+        self._robot_think_start = time.monotonic()
         self._robot_gen += 1
         gen = self._robot_gen
         snapshot = copy.deepcopy(self.board)  # 线程只读快照，不碰真实棋盘
@@ -1665,6 +1684,25 @@ class ChineseChessGame:
             self._robot_thinking = False
 
         threading.Thread(target=_think, daemon=True).start()
+
+    def _quick_move(self, color):
+        """超时顶替走法：优先吃最大的子，否则随机走一格；无棋可走返回 None"""
+        moves = []
+        for piece in self.board.all_pieces(color):
+            for to in self.board.get_legal_moves(piece):
+                moves.append((piece, to))
+        if not moves:
+            return None
+        captures = [(p, t) for p, t in moves if self.board.get_piece(*t) is not None]
+        if captures:
+            captures.sort(key=lambda m: self.board.get_piece(*m[1]).value, reverse=True)
+            return captures[0]
+        return self.ai._rng.choice(moves)
+
+    def _end_robot_no_moves(self):
+        """机器人无棋可走：被将死按将死判，否则困毙判"""
+        reason = "checkmate" if self.board.is_in_check(self.robot_side) else "stalemate"
+        self.end_game(self.board.opponent(self.robot_side), reason)
 
     def end_game(self, winner, reason):
         """结束对局"""
