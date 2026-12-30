@@ -1026,6 +1026,8 @@ class ChineseChessGame:
         self._robot_thinking = False  # 后台线程正在思考
         self._robot_result = None     # 后台线程的思考结果 (from_pos, to_pos)
         self._robot_gen = 0           # 思考任务代数：局面变化后旧结果作废
+        # WSLg/Wayland 会丢弃零星提交的单帧：关键操作后连续强刷若干帧
+        self._repaint_boost = 0
 
     @staticmethod
     def _detect_display_count():
@@ -1472,15 +1474,13 @@ class ChineseChessGame:
             return
 
         if key == pygame.K_b:
-            # 手动对调两个窗口显示的红黑视角（窗口不动，只换内容），
-            # 并立即同步重绘两个窗口，不等下一帧
+            # 手动对调两个窗口显示的红黑视角（窗口不动，只换内容）。
+            # WSLg 会丢弃零星提交的单帧，对调后连续强刷若干帧确保两个窗口都重绘
             if self.dual_view is not None:
                 self.dual_view.toggle_content_swap()
                 self._state_dirty = True
                 self._scale_dirty = True
-                self.update_display()
-                self._state_dirty = False
-                self._scale_dirty = False
+                self._repaint_boost = 15
             return
 
         if key == pygame.K_a:
@@ -1825,10 +1825,12 @@ class ChineseChessGame:
         while self.running:
             self.handle_events()
             self._run_robot()
-            if self._state_dirty or self._scale_dirty:
+            if self._state_dirty or self._scale_dirty or self._repaint_boost > 0:
                 self.update_display()
                 self._state_dirty = False
                 self._scale_dirty = False
+                if self._repaint_boost > 0:
+                    self._repaint_boost -= 1
             self.clock.tick(60)
 
         self._teardown_windows()
