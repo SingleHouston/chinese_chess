@@ -92,7 +92,9 @@ class ChessAI:
                     self._fast_undo(board, state)  # 超时异常也要还原棋盘
                 if self.jitter:
                     score += self._rng.uniform(-self.jitter, self.jitter)
-                if score > best_score:
+                # 注意：score 可能恰好等于 -INF（唯一活棋走向必败），
+                # 用 best is None 兜底，保证任何合法走法都能被选中
+                if best is None or score > best_score:
                     best_score, best = score, (frm, to)
                 alpha = max(alpha, best_score)
                 if self._timed_out():

@@ -476,13 +476,18 @@ class UI:
         moves_label = self.text_font.render(self.tr("moves"), True, SCORE_COLOR)
         screen.blit(moves_label, (x + pad, divider_y + 4))
 
-        # 棋谱列表区域：从标题下方一直到面板底部，每帧按实际高度更新
-        list_top = divider_y + 34
+        # 对弈模式/机器人等级提示放在「棋谱」标签右侧同一行，
+        # 不独占一行，棋谱区能多显示最近几条记录
         if status_line:
-            # 对弈模式/机器人等级常驻提示（亮金色，与棋盘黄色系一致）
             status_img = self.subtitle_font.render(status_line, True, HIGHLIGHT_COLOR)
-            screen.blit(status_img, (x + pad, list_top))
-            list_top += 24
+            sx = x + pad + moves_label.get_width() + 12
+            if sx + status_img.get_width() <= x + w - pad:
+                screen.blit(status_img, (sx, divider_y + 8))
+            else:  # 空间不够才换行
+                screen.blit(status_img, (x + pad, divider_y + 28))
+
+        # 棋谱列表区域：从标题下方一直到面板底部，每帧按实际高度更新
+        list_top = divider_y + 32
         self.moves_list_rect = pygame.Rect(
             x + 2, list_top, w - 4, max(0, y + h - list_top - 8))
         self.max_visible_rounds = max(1, self.moves_list_rect.height // self.line_height)

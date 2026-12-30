@@ -1621,17 +1621,16 @@ class ChineseChessGame:
             result, gen = self._robot_result
             self._robot_result = None
             if result is None:
-                # 机器人无棋可走 -> 判负；思考异常但还有棋 -> 重试
-                if self.robot_side is not None \
-                        and not self.board.has_legal_moves(self.robot_side):
-                    if not self.game_over:
+                # 搜索没给出走法：用快速走法兜底（优先吃子），没棋可走判负
+                if gen == self._robot_gen and not self.game_over \
+                        and self.robot_side is not None and self.current_turn == self.robot_side:
+                    move = self._quick_move(self.robot_side)
+                    if move is None:
                         self._end_robot_no_moves()
-                elif not self.game_over and self.robot_side is not None \
-                        and self.current_turn == self.robot_side \
-                        and self._robot_retries < 2:
-                    self._robot_retries += 1
-                    print(f"[robot] 思考未出招，重试 {self._robot_retries}/2")
-                    self._schedule_robot()
+                    else:
+                        print("[robot] 搜索未出招，使用快速走法")
+                        self._robot_retries = 0
+                        self.execute_move(move[0], move[1])
                 else:
                     self._robot_retries = 0
             elif gen == self._robot_gen and not self.game_over \
