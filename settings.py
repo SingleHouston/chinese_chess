@@ -1,5 +1,5 @@
 # 游戏常量配置
-DEBUG = True   # 打印双窗口诊断日志（排查完可改回 False）
+DEBUG = False  # 打印双窗口诊断日志（排查问题时改 True）
 DUAL_SCREEN = True      # 双棋盘模式：红/黑双方各自正向显示
 TWO_WINDOW = True       # 有副屏时：红方主屏、黑方副屏两个独立窗口；无副屏自动退回单屏双棋盘
 DEFAULT_LANG = "zh"     # 界面语言: "zh" 中文 / "en" English（游戏内可按 L 或点击 中/EN 按钮切换）
