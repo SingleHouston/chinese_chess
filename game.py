@@ -309,7 +309,7 @@ class _SecondWindow:
             return "RGBA"  # 内存 RGBA? 极少见
         return "BGRA"  # Windows 默认兜底
 
-    def present(self, surface):
+    def present(self, surface, tag="?"):
         """把缩放后的 pygame.Surface 像素拷进窗口表面（窗口表面格式是 SDL RGBX8888 / ARGB8888）"""
         sdl = self.sdl
         surf_ptr = self.window_surface
@@ -321,8 +321,12 @@ class _SecondWindow:
             try:
                 surf_ptr = self.refresh_surface()
             except Exception:
+                if DEBUG:
+                    print(f"[present {tag}] SKIP: refresh_surface failed")
                 return
             if sdl.SDL_LockSurface(surf_ptr) != 0:
+                if DEBUG:
+                    print(f"[present {tag}] SKIP: lock failed {sdl.SDL_GetError()!r}")
                 return
         try:
             surf_addr = surf_ptr
@@ -331,6 +335,8 @@ class _SecondWindow:
             pitch = ctypes.c_int.from_address(surf_addr + 24).value
             pixels = ctypes.c_void_p.from_address(surf_addr + 32).value
             if not pixels or sw <= 0 or sh <= 0:
+                if DEBUG:
+                    print(f"[present {tag}] SKIP: no pixels surf=({sw}x{sh})")
                 return
             self.size = (sw, sh)
 
@@ -361,7 +367,7 @@ class _SecondWindow:
                 self._update_warned = True
                 print(f"窗口刷新失败: {sdl.SDL_GetError()!r}")
         elif DEBUG:
-            print(f"[present] hwnd-side ok surf=({sw}x{sh}) src=({src_w}x{src_h})")
+            print(f"[present {tag}] ok surf=({sw}x{sh}) src=({src_w}x{src_h})")
 
     @classmethod
     def attach(cls, sdl, handle):
@@ -885,8 +891,13 @@ class DualView:
                 target.fill(BLACK)
                 target.blit(scaled, vp.topleft)
                 self._flip_needed = True
+                if DEBUG:
+                    print(f"[present red] ok (fast blit {win_w}x{win_h})")
                 return
             if view is None:
+                if DEBUG:
+                    print(f"[present red] SKIP: display surface {target.get_size() if target else None}"
+                          f" != ({win_w},{win_h})")
                 return  # 显示表面尺寸不对且没有 SDL 接管，跳过本帧等尺寸事件同步
 
         out = self._tmp.get(("out", win_w, win_h))
@@ -895,7 +906,7 @@ class DualView:
             self._tmp[("out", win_w, win_h)] = out
         out.fill(BLACK)
         out.blit(scaled, vp.topleft)
-        view.present(out)
+        view.present(out, tag=side)
 
     def present_red_done(self):
         """红方走快速路径（blit 到显示表面）时需要 flip 才会上屏"""
@@ -1461,10 +1472,15 @@ class ChineseChessGame:
             return
 
         if key == pygame.K_b:
-            # 手动对调两个窗口显示的红黑视角（窗口不动，只换内容）
+            # 手动对调两个窗口显示的红黑视角（窗口不动，只换内容），
+            # 并立即同步重绘两个窗口，不等下一帧
             if self.dual_view is not None:
                 self.dual_view.toggle_content_swap()
                 self._state_dirty = True
+                self._scale_dirty = True
+                self.update_display()
+                self._state_dirty = False
+                self._scale_dirty = False
             return
 
         if key == pygame.K_a:
