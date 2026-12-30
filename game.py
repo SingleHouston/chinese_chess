@@ -360,6 +360,8 @@ class _SecondWindow:
             if not getattr(self, "_update_warned", False):
                 self._update_warned = True
                 print(f"窗口刷新失败: {sdl.SDL_GetError()!r}")
+        elif DEBUG:
+            print(f"[present] hwnd-side ok surf=({sw}x{sh}) src=({src_w}x{src_h})")
 
     @classmethod
     def attach(cls, sdl, handle):
@@ -571,6 +573,7 @@ class DualView:
         拿不准时按 B 手动对调即可。
         """
         swapped = None
+        red_idx = black_idx = primary_idx = -1
         try:
             rect = (ctypes.c_int * 4)()
             count = max(1, self.sdl.SDL_GetNumVideoDisplays())
@@ -613,6 +616,9 @@ class DualView:
             # WSLg/Wayland：窗口不能自己定位，后创建的黑方窗口基本都会落在
             # 当前活动（主）屏上，按此默认对调内容
             swapped = True
+        if DEBUG:
+            print(f"[dualview] displays={count} primary={primary_idx} "
+                  f"red_on={red_idx} black_on={black_idx} swapped={self.content_swapped}->{swapped}")
         if swapped is not None:
             self.content_swapped = swapped
             self._apply_captions()
