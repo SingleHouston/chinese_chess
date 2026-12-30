@@ -36,6 +36,7 @@ TEXTS = {
         "restart_hint": "按 R 重开",
         "robot_thinking": "机器人思考中…",
         "robot_on": "人机对弈·AI执",
+        "pvp": "双人对弈",
         "red": "红",
         "black": "黑",
         "level_easy": "初级",
@@ -62,6 +63,7 @@ TEXTS = {
         "restart_hint": "Press R to restart",
         "robot_thinking": "AI thinking...",
         "robot_on": "VS AI · AI plays",
+        "pvp": "Two Players",
         "red": "RED",
         "black": "BLACK",
         "level_easy": "Easy",
@@ -358,14 +360,17 @@ class UI:
             warn = self.bottom_font.render(self.tr("check"), True, HIGHLIGHT_COLOR)
             screen.blit(warn, warn.get_rect(center=(self.play_width // 2, board_bottom + 50)))
 
-    def draw_sidebar(self, screen):
-        """绘制侧边栏"""
+    def draw_sidebar(self, screen, status_line=None):
+        """绘制侧边栏；status_line 为面板副标题（如对弈模式/机器人等级）"""
         pygame.draw.rect(screen, BORDER_COLOR,
                          rect=(self.play_width + 1, 0, self.sidebar_width, self.height),
                          width=1)
 
         header = self.status_font.render(self.tr("panel"), True, SCORE_COLOR)
         screen.blit(header, self.header_pos)
+        if status_line:
+            sub = self.subtitle_font.render(status_line, True, HIGHLIGHT_COLOR)
+            screen.blit(sub, (self.header_pos[0], self.header_pos[1] + 30))
 
     def draw_instructions(self, screen, color):
         """绘制操作说明（只显示当前语言的一列说明，按键列右对齐）"""
@@ -498,10 +503,12 @@ class UI:
             cy = list_rect.y + row_offset * self.line_height
             num_img = self.moves_font.render(f"{move_no}.", True, SCORE_COLOR)
             screen.blit(num_img, (x + pad, cy))
-            red_img = self.moves_font.render(red_record.notation, True, RED)
+            red_text = ("◆" if red_record.by_robot else "") + red_record.notation
+            red_img = self.moves_font.render(red_text, True, RED)
             screen.blit(red_img, (x + pad + num_w, cy))
             if black_record is not None:
-                black_img = self.moves_font.render(black_record.notation, True, WHITE)
+                black_text = ("◆" if black_record.by_robot else "") + black_record.notation
+                black_img = self.moves_font.render(black_text, True, WHITE)
                 screen.blit(black_img, (x + pad + num_w + col_w, cy))
         screen.set_clip(None)
 

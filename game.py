@@ -1556,6 +1556,8 @@ class ChineseChessGame:
         record = self.board.make_move(piece, to_pos[0], to_pos[1])
         if record is None:
             return False
+        if self.robot_side is not None and record.piece.color == self.robot_side:
+            record.by_robot = True  # 棋谱里给机器人着法加 ◆ 标记
 
         if record.captured is not None:
             self.audio.play_capture()
@@ -1742,20 +1744,22 @@ class ChineseChessGame:
 
         self.audio.play_pause()
 
-    def _draw_robot_status(self, surface):
-        """棋盘上方提示机器人状态（开启人机 / 正在思考）"""
+    def _robot_panel_line(self):
+        """侧边栏副标题：对弈模式（双人 / AI 执哪方·等级），常驻显示"""
         if self.robot_side is None:
+            return self.ui.tr("pvp")
+        side_name = self.ui.tr("black") if self.robot_side == BLACK_SIDE else self.ui.tr("red")
+        level_name = self.ui.tr(f"level_{self.robot_level}")
+        return f"{self.ui.tr('robot_on')} {side_name}·{level_name}"
+
+    def _draw_robot_status(self, surface):
+        """棋盘上方只在机器人思考时显示提示（等级信息常驻侧边栏，不再占用这里）"""
+        if self.robot_side is None or self.game_over:
             return
-        if self.current_turn == self.robot_side and not self.game_over:
-            text = self.ui.tr("robot_thinking")
-            color = HIGHLIGHT_COLOR
-        else:
-            side_name = self.ui.tr("black") if self.robot_side == BLACK_SIDE else self.ui.tr("red")
-            level_name = self.ui.tr(f"level_{self.robot_level}")
-            text = f"{self.ui.tr('robot_on')} {side_name}·{level_name}"
-            color = GRAY
-        img = self.ui.subtitle_font.render(text, True, color)
-        surface.blit(img, img.get_rect(center=(self.ui.play_width // 2, 74)))
+        if self.current_turn == self.robot_side and not self.is_paused:
+            img = self.ui.subtitle_font.render(
+                self.ui.tr("robot_thinking"), True, HIGHLIGHT_COLOR)
+            surface.blit(img, img.get_rect(center=(self.ui.play_width // 2, 74)))
 
     def _draw_view(self, surface, perspective, compact=False):
         """绘制单个视角（红方视角或黑方视角）
@@ -1768,7 +1772,7 @@ class ChineseChessGame:
 
         self.ui.draw_game_area(surface)
         if not compact:
-            self.ui.draw_sidebar(surface)
+            self.ui.draw_sidebar(surface, self._robot_panel_line())
 
         last_move = self.board.history[-1] if self.board.history else None
         self.ui.draw_last_move(surface, last_move)

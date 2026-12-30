@@ -14,6 +14,7 @@ class MoveRecord:
     to_pos: Pos
     captured: Optional[Piece]
     notation: str
+    by_robot: bool = False  # 是否机器人走的（棋谱里加标记）
 
 
 class Board:
