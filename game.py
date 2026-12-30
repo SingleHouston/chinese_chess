@@ -527,13 +527,14 @@ class DualView:
             return window_side
         return BLACK_SIDE if window_side == RED_SIDE else RED_SIDE
 
-    def recalibrate_views(self):
-        """B 键：重新检测窗口所在屏幕并校准视角分配（保证主屏显示红方）。
+    def toggle_content_swap(self):
+        """B 键：手动对调两个窗口显示的红黑视角（窗口不动，只换内容）。
 
-        幂等：按多少次都不会出现主屏显示黑方的"不一致"状态。
+        WSL/Wayland 下无法可靠检测窗口所在屏幕，启动时会尽量自动分配，
+        若显示反了按一下 B 即可纠正。
         """
-        self.content_swapped = False
-        self._auto_assign_views()
+        self.content_swapped = not self.content_swapped
+        self._apply_captions()
         return self.content_swapped
 
     def _apply_captions(self):
@@ -552,11 +553,13 @@ class DualView:
                 pass
 
     def _auto_assign_views(self):
-        """按窗口实际所在屏幕分配视角，保证「主屏窗口显示红方」。
+        """按窗口实际所在屏幕分配视角，尽量保证「主屏窗口显示红方」。
 
-        纯 SDL 实现（Windows / WSL / Linux 通用）：主屏 = SDL 边界原点为 (0,0) 的
-        显示器；黑方窗口落在主屏而红方窗口不在时对调内容。
+        检测顺序：SDL 窗口所在显示器编号 -> 窗口坐标落入的显示器边界 ->
+        WSL/Wayland 启发式（后创建的黑方窗口通常被合成器放到当前活动的主屏）。
+        拿不准时按 B 手动对调即可。
         """
+        swapped = None
         try:
             rect = (ctypes.c_int * 4)()
             count = max(1, self.sdl.SDL_GetNumVideoDisplays())
@@ -566,17 +569,42 @@ class DualView:
                         and rect[0] == 0 and rect[1] == 0:
                     primary_idx = idx
                     break
-            if self._red_view is None or self._black is None:
-                return
-            red_idx = self.sdl.SDL_GetWindowDisplayIndex(self._red_view.handle)
-            black_idx = self.sdl.SDL_GetWindowDisplayIndex(self._black.handle)
-            if red_idx < 0 or black_idx < 0:
-                return  # 检测失败保持默认，不做猜测
-            # 黑方窗口在主屏、红方窗口不在 -> 对调内容，让主屏窗口显示红方视角
-            self.content_swapped = (black_idx == primary_idx and red_idx != primary_idx)
-            self._apply_captions()
+
+            if self._red_view is not None and self._black is not None:
+                red_idx = self.sdl.SDL_GetWindowDisplayIndex(self._red_view.handle)
+                black_idx = self.sdl.SDL_GetWindowDisplayIndex(self._black.handle)
+                if red_idx >= 0 and black_idx >= 0 and red_idx != black_idx:
+                    swapped = (black_idx == primary_idx)
+
+            if swapped is None and self._red_view is not None and self._black is not None:
+                # 用窗口中心坐标落点估算（某些平台 display index 不可靠）
+                def _disp_of(handle):
+                    x, y, w, h = (ctypes.c_int(0), ctypes.c_int(0),
+                                  ctypes.c_int(0), ctypes.c_int(0))
+                    self.sdl.SDL_GetWindowPosition(handle, ctypes.byref(x), ctypes.byref(y))
+                    self.sdl.SDL_GetWindowSize(handle, ctypes.byref(w), ctypes.byref(h))
+                    cx, cy = x.value + w.value // 2, y.value + h.value // 2
+                    r = (ctypes.c_int * 4)()
+                    for i in range(count):
+                        if self.sdl.SDL_GetDisplayBounds(i, r) != 0:
+                            continue
+                        if r[0] <= cx < r[0] + r[2] and r[1] <= cy < r[1] + r[3]:
+                            return i
+                    return -1
+                red_idx = _disp_of(self._red_view.handle)
+                black_idx = _disp_of(self._black.handle)
+                if red_idx >= 0 and black_idx >= 0 and red_idx != black_idx:
+                    swapped = (black_idx == primary_idx)
         except Exception:
             pass
+
+        if swapped is None and sys.platform != "win32":
+            # WSLg/Wayland：窗口不能自己定位，后创建的黑方窗口基本都会落在
+            # 当前活动（主）屏上，按此默认对调内容
+            swapped = True
+        if swapped is not None:
+            self.content_swapped = swapped
+            self._apply_captions()
 
     def _make_event_watch(self):
         """创建 SDL 事件监视回调，捕获黑方窗口的缩放 / 关闭事件。"""
@@ -1431,9 +1459,9 @@ class ChineseChessGame:
             return
 
         if key == pygame.K_b:
-            # 视角校准（双窗口模式：重新检测屏幕，保证主屏显示红方）
+            # 手动对调两个窗口显示的红黑视角（窗口不动，只换内容）
             if self.dual_view is not None:
-                self.dual_view.recalibrate_views()
+                self.dual_view.toggle_content_swap()
                 self._state_dirty = True
             return
 
