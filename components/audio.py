@@ -8,18 +8,20 @@ from pygame import mixer
 RES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "res")
 WOOD_MOVE_SAMPLES = ("wood_move.wav", "wood_move_2.wav", "wood_move_3.wav")  # 多种木质落子样本，播放时随机轮换
 
-# 吃子音效：按攻方棋子区分（楚汉厮杀风格，由 tools/make_sfx.py 合成；炮沿用爆炸声）
+# 吃子音效：按攻方棋子区分（楚汉厮杀风格，真实录音；炮沿用爆炸声）
+# 素材：Pixabay 参考音效对应的 Freesound 原版/同款（CC 协议，预览 HQ mp3）
 CAPTURE_SAMPLES = {
-    "C": "capture_cannon.wav",    # 炮 - 炮火轰鸣
-    "R": "capture_rook.wav",      # 车 - 战车冲撞
-    "H": "capture_horse.wav",     # 马 - 战马冲杀
-    "E": "capture_elephant.wav",  # 象 - 巨象践踏
-    "A": "capture_advisor.wav",   # 士 - 挥剑斩杀
-    "S": "capture_soldier.wav",   # 兵 - 短兵相接
-    "K": "capture_king.wav",      # 将 - 主帅陨落
+    "C": "capture_cannon.wav",    # 炮 - 炮火轰鸣（原爆炸声）
+    "R": "capture_rook.mp3",      # 车 - Single Gunshot 5.4 (morganpurkis)
+    "H": "capture_horse.wav",     # 马 - horse galloping and neighing（裁剪 2.5s）
+    "E": "capture_elephant.mp3",  # 象 - Elephant Trumpets Growls (D.jones)
+    "A": "capture_advisor.wav",   # 士 - Single Sword Strikes SFX（裁剪 2.0s）
+    "S": "capture_soldier.wav",   # 兵 - Sword slashes in battle (Mixkit)
+    "K": "capture_king.mp3",      # 将 - Sword Slice (LiamG_SFX)
 }
-CHECK_SAMPLE = "check.wav"        # 将军 - 战鼓示警
-VICTORY_SAMPLE = "victory.wav"    # 胜利 - 凯旋号角
+CHECK_SAMPLE = "check.wav"              # 将军 - 战鼓示警 (Mixkit Drums of war call)
+VICTORY_SAMPLE = "victory_horn.mp3"     # 胜利 - 战争号角 (adharca war horn)
+LOSE_CANDIDATES = ("gameover_voice.mp3", "lost.wav")  # 失败 - 低沉男声 Game Over
 
 
 def synthesize_wood_move(path, seed=20261226, f0=172, f1=291, f2=455):
@@ -136,19 +138,23 @@ class AudioManager:
             return
 
         sound_files = {
-            'sound_start': "ReadyGo.WAV",
-            'sound_pause': "Pause.wav",
-            'sound_move': "DelLines.wav",
-            'sound_capture': "Pass.wav",
-            'sound_lose_game': "lost.wav",
-            'sound_game_over': "GAMEOVER.WAV",
+            'sound_start': ("ReadyGo.WAV",),
+            'sound_pause': ("Pause.wav",),
+            'sound_move': ("DelLines.wav",),
+            'sound_capture': ("Pass.wav",),
+            'sound_lose_game': LOSE_CANDIDATES,
+            'sound_game_over': ("GAMEOVER.WAV",),
         }
-        for attr, filename in sound_files.items():
-            path = os.path.join(RES_DIR, filename)
-            try:
-                setattr(self, attr, mixer.Sound(file=path))
-            except Exception as exc:
-                print(f"音效加载失败({path}): {exc}")
+        for attr, candidates in sound_files.items():
+            for filename in candidates:  # 按候选顺序加载第一个存在的
+                path = os.path.join(RES_DIR, filename)
+                if not os.path.isfile(path):
+                    continue
+                try:
+                    setattr(self, attr, mixer.Sound(file=path))
+                    break
+                except Exception as exc:
+                    print(f"音效加载失败({path}): {exc}")
 
         # 警告音：缺失时现场合成，保证可用
         warn_path = os.path.join(RES_DIR, "warning.wav")
@@ -272,9 +278,11 @@ class AudioManager:
             self.sound_check.play()
 
     def play_victory(self):
-        """胜利凯旋号角"""
+        """胜利：战争号角 + 战鼓齐鸣"""
         if self.sound_victory:
             self.sound_victory.play()
+        if self.sound_check:  # 战鼓与号角同响（war horn and drums）
+            self.sound_check.play()
 
     def play_lose(self):
         if self.sound_lose_game:
