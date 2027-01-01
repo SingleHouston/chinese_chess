@@ -1648,7 +1648,12 @@ class ChineseChessGame:
         else:
             self.current_turn = enemy
             if self.board.is_in_check(enemy):
-                self.audio.play_check()  # 将军示警
+                # 将军欢呼：等杀子/落子声结束，停顿 0.3s 再播放
+                if record.captured is not None:
+                    delay = self.audio.capture_length(record.piece.piece_type) + 0.3
+                else:
+                    delay = self.audio.move_length() + 0.3
+                self.audio.play_check_delayed(delay)
 
         self._maybe_schedule_robot()
         return True

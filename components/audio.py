@@ -2,6 +2,7 @@ import math
 import os
 import random
 import tempfile
+import threading
 
 from pygame import mixer
 
@@ -15,12 +16,13 @@ CAPTURE_SAMPLES = {
     "R": "capture_rook.mp3",      # 车 - Car Crash with Glass (magnuswaker)，战车冲撞碎裂
     "H": "capture_horse.wav",     # 马 - horse galloping and neighing（裁剪 2.5s）
     "E": "capture_elephant.mp3",  # 象 - Elephant Trumpets Growls (D.jones)
-    "A": "capture_advisor.wav",   # 士 - Single Sword Strikes SFX（裁剪 2.0s）
-    "S": "capture_soldier.wav",   # 兵 - Sword slashes in battle (Mixkit)
-    "K": "capture_king.mp3",      # 将 - Sword Slice (LiamG_SFX)
+    "A": "capture_advisor.wav",   # 士 - 弓箭近射命中 CompoundBow_CloseTarget（裁剪 2.0s）
+    "S": "capture_soldier.wav",   # 兵 - 士兵集体喊杀 Warrior's Battle Chants（裁剪 3.0s）
+    "K": "capture_king.wav",      # 将/帅 - 矮人战士怒吼 Grumpy Dwarf Warrior（裁剪 3.0s）
 }
-CHECK_SAMPLE = "check.wav"              # 将军 - 战鼓示警 (Mixkit Drums of war call)
+CHECK_SAMPLE = "check_cheer.wav"        # 将军 - 古代士兵集体欢呼（裁剪 2.5s）
 VICTORY_SAMPLE = "victory_horn.mp3"     # 胜利 - 战争号角 (adharca war horn)
+VICTORY_DRUMS_SAMPLE = "check.wav"      # 胜利垫音 - 战鼓 (Mixkit Drums of war call)
 LOSE_CANDIDATES = ("gameover_voice.mp3", "lost.wav")  # 失败 - 低沉男声 Game Over
 
 
@@ -124,6 +126,7 @@ class AudioManager:
         self.sound_warning = None
         self.sound_check = None
         self.sound_victory = None
+        self.sound_victory_drums = None
         self._capture_sounds = {}
         self._wood_sounds = []
         self._wood_move_path = None
@@ -174,7 +177,8 @@ class AudioManager:
             except Exception as exc:
                 print(f"吃子音效加载失败({filename}): {exc}")
         for attr, filename in (("sound_check", CHECK_SAMPLE),
-                               ("sound_victory", VICTORY_SAMPLE)):
+                               ("sound_victory", VICTORY_SAMPLE),
+                               ("sound_victory_drums", VICTORY_DRUMS_SAMPLE)):
             try:
                 setattr(self, attr, mixer.Sound(file=os.path.join(RES_DIR, filename)))
             except Exception as exc:
@@ -221,7 +225,8 @@ class AudioManager:
 
         for sound in (self.sound_start, self.sound_pause, self.sound_move,
                       self.sound_capture, self.sound_lose_game, self.sound_game_over,
-                      self.sound_warning, self.sound_check, self.sound_victory):
+                      self.sound_warning, self.sound_check, self.sound_victory,
+                      self.sound_victory_drums):
             if sound:
                 sound.set_volume(volume)
         for sound in self._capture_sounds.values():
@@ -272,17 +277,41 @@ class AudioManager:
         elif self.sound_capture:
             self.sound_capture.play()
 
+    def capture_length(self, piece_type):
+        """吃子音效时长（秒），用于将军音效的延迟对齐"""
+        sound = self._capture_sounds.get(piece_type) or self.sound_capture
+        return sound.get_length() if sound else 0.0
+
+    def move_length(self):
+        """普通落子音效时长（秒）"""
+        if self._wood_sounds:
+            return self._wood_sounds[0].get_length()
+        return self.sound_move.get_length() if self.sound_move else 0.3
+
     def play_check(self):
-        """将军示警（战鼓）"""
+        """将军示警（士兵欢呼）"""
         if self.sound_check:
             self.sound_check.play()
+
+    def play_check_delayed(self, delay):
+        """延迟播放将军音效（等吃子声结束后停顿 0.3s 再响）"""
+        if not self.sound_check:
+            return
+
+        def _fire():
+            if not self.is_muted and self.sound_check:
+                self.sound_check.play()
+
+        timer = threading.Timer(max(0.0, delay), _fire)
+        timer.daemon = True
+        timer.start()
 
     def play_victory(self):
         """胜利：战争号角 + 战鼓齐鸣"""
         if self.sound_victory:
             self.sound_victory.play()
-        if self.sound_check:  # 战鼓与号角同响（war horn and drums）
-            self.sound_check.play()
+        if self.sound_victory_drums:  # 战鼓与号角同响（war horn and drums）
+            self.sound_victory_drums.play()
 
     def play_lose(self):
         if self.sound_lose_game:
