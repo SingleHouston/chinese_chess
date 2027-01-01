@@ -18,7 +18,7 @@ CAPTURE_SAMPLES = {
     "E": "capture_elephant.mp3",  # 象 - Elephant Trumpets Growls (D.jones)
     "A": "capture_advisor.wav",   # 士 - 鸣笛箭（尖锐哨声划空+箭矢命中，混合 2.0s）
     "S": "capture_soldier.mp3",   # 兵 - 全军冲锋喊杀 battle_army_assault（三国游戏原声 2.5s）
-    "K": "capture_king.wav",      # 将/帅 - 刀剑砍到金属铠甲 Sword strikes armor (Mixkit 1.5s)
+    "K": "capture_king.wav",      # 将/帅 - 武器撞击金属盾牌 Sword hitting a shield（裁剪 2.0s）
 }
 CHECK_SAMPLE = "check_jiangjun.wav"     # 将军 - 干脆喊声"将军！"（0.57s）
 VICTORY_SAMPLE = "victory_horn.mp3"     # 胜利 - 战争号角 (adharca war horn)
