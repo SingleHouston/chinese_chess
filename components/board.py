@@ -198,10 +198,27 @@ class Board:
             return True
         return self.is_square_attacked(king.col, king.row, self.opponent(color))
 
+    def _shuttle_forbidden(self, color):
+        """反复棋禁令：某方最近三步形成 A->B->A->B 往返时，下一步禁止再走 B->A。
+
+        返回被禁止的 (from_pos, to_pos) 走法集合。
+        """
+        own = [r for r in self.history if r.piece.color == color]
+        if len(own) < 3:
+            return set()
+        m1, m2, m3 = own[-3], own[-2], own[-1]
+        if (m2.from_pos == m1.to_pos and m2.to_pos == m1.from_pos
+                and m3.from_pos == m2.to_pos and m3.to_pos == m2.from_pos):
+            return {(m3.to_pos, m3.from_pos)}  # 禁止下一步 B->A
+        return set()
+
     def is_legal_move(self, piece, to_col, to_row):
         if self.get_piece(piece.col, piece.row) is not piece:
             return False
         if (to_col, to_row) not in self.get_pseudo_legal_moves(piece):
+            return False
+        # 反复棋禁令
+        if (piece.pos, (to_col, to_row)) in self._shuttle_forbidden(piece.color):
             return False
 
         from_col, from_row = piece.col, piece.row
@@ -219,10 +236,14 @@ class Board:
         return legal
 
     def get_legal_moves(self, piece):
-        return [
+        moves = [
             (c, r) for c, r in self.get_pseudo_legal_moves(piece)
             if self.is_legal_move(piece, c, r)
         ]
+        forbidden = self._shuttle_forbidden(piece.color)
+        if forbidden:
+            moves = [m for m in moves if (piece.pos, m) not in forbidden]
+        return moves
 
     def has_legal_moves(self, color):
         for piece in self.all_pieces(color):

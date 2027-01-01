@@ -9,6 +9,7 @@ SWAP_SCREENS = False    # 红黑窗口屏幕对调（实际接线/枚举顺序�
 ROBOT_SIDE = 'black'    # 机器人执棋方: None=关闭人机 / 'red' / 'black'（游戏内按 A 切换难度/关闭）
 ROBOT_DIFFICULTY = "medium"  # 机器人难度: "easy" 初级(1层) / "medium" 中级(3层) / "hard" 高级(4层+进攻布局评估)
 ROBOT_TIMEOUT = 4.0          # 机器人思考超时（秒），超时未出招则用快速走法顶替；无棋可走判负
+UNDO_LIMIT = 2               # 每局最多悔棋次数（仅人人对弈）
 
 # 颜色定义
 BLACK = (0, 0, 0)

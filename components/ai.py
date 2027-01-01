@@ -122,8 +122,11 @@ class ChessAI:
         best = None
         best_score = -INF
         scored = []
+        forbidden = board._shuttle_forbidden(color)  # 反复棋禁令（根节点过滤）
         for piece, to in moves:
             frm = piece.pos
+            if (frm, to) in forbidden:
+                continue
             state = self._fast_make(board, piece, to)
             try:
                 if board.is_in_check(color):  # 送将，非法

@@ -62,6 +62,40 @@ def synthesize_wood_move(path, seed=20261226, f0=172, f1=291, f2=455):
         return None
 
 
+def synthesize_warning(path):
+    """合成短促的"禁止操作"警告音（两声下降音，嘟-嘟）并写入 wav，失败返回 None"""
+    try:
+        import struct
+        import wave
+
+        sr = 22050
+        dur = 0.26
+        n = int(sr * dur)
+        buf = []
+        segments = [(0.0, 0.09, 392), (0.12, 0.21, 311)]
+        for i in range(n):
+            t = i / sr
+            sample = 0.0
+            for start, end, freq in segments:
+                if start <= t <= end:
+                    phase = 2 * math.pi * freq * (t - start)
+                    tone = math.sin(phase) + 0.3 * math.sin(3 * phase)
+                    edge = min((t - start) / 0.01, (end - t) / 0.02, 1.0)
+                    sample += math.tanh(tone * 0.8) * 0.7 * max(0.0, edge)
+            buf.append(int(sample * 32767 * 0.75))
+        fade = max(1, int(sr * 0.01))
+        for k in range(fade):
+            buf[n - 1 - k] = int(buf[n - 1 - k] * (k / fade))
+        with wave.open(path, "w") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(sr)
+            w.writeframes(b"".join(struct.pack("<h", s) for s in buf))
+        return path
+    except Exception:
+        return None
+
+
 class AudioManager:
     def __init__(self):
         self.sound_start = None
@@ -72,6 +106,7 @@ class AudioManager:
         self.sound_game_over = None
         self.music_loaded = False
         self.is_muted = False
+        self.sound_warning = None
         self._wood_sounds = []
         self._wood_move_path = None
         self._wood_last_index = -1
@@ -98,6 +133,16 @@ class AudioManager:
                 setattr(self, attr, mixer.Sound(file=path))
             except Exception as exc:
                 print(f"音效加载失败({path}): {exc}")
+
+        # 警告音：缺失时现场合成，保证可用
+        warn_path = os.path.join(RES_DIR, "warning.wav")
+        if not os.path.isfile(warn_path):
+            warn_path = synthesize_warning(warn_path)
+        if warn_path:
+            try:
+                self.sound_warning = mixer.Sound(file=warn_path)
+            except Exception as exc:
+                print(f"警告音加载失败: {exc}")
 
         self._load_wood_move_sounds()
 
@@ -139,7 +184,8 @@ class AudioManager:
         self.is_muted = volume == 0.0
 
         for sound in (self.sound_start, self.sound_pause, self.sound_move,
-                      self.sound_capture, self.sound_lose_game, self.sound_game_over):
+                      self.sound_capture, self.sound_lose_game, self.sound_game_over,
+                      self.sound_warning):
             if sound:
                 sound.set_volume(volume)
         for sound in self._wood_sounds:
@@ -173,6 +219,11 @@ class AudioManager:
             self._wood_sounds[idx].play()
         elif self.sound_move:
             self.sound_move.play()
+
+    def play_warning(self):
+        """禁止操作提示音（反复棋/悔棋次数用完等）"""
+        if self.sound_warning:
+            self.sound_warning.play()
 
     def play_capture(self):
         if self.sound_capture:

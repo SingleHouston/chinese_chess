@@ -1014,12 +1014,14 @@ class ChineseChessGame:
         self.legal_moves = []
         self.text = "GAME BEGIN"
         self.is_paused = True
+        self.undo_used = 0        # 本局已用悔棋次数（上限 UNDO_LIMIT，仅人人对弈）
         self.game_over = False
         self.winner = None
         self.end_reason = ""
 
         # 机器人对弈：robot_side=None 关闭；'red'/'black' 表示 AI 执哪方
         self.robot_side = ROBOT_SIDE
+        self._undo_visible = self.robot_side is None
         self.robot_level = ROBOT_DIFFICULTY
         self._robot_home_side = ROBOT_SIDE if ROBOT_SIDE in (RED_SIDE, BLACK_SIDE) else BLACK_SIDE
         self.ai = ChessAI(level=self.robot_level)
@@ -1310,6 +1312,7 @@ class ChineseChessGame:
         self.legal_moves = []
         self.text = "GAME BEGIN"
         self.is_paused = True
+        self.undo_used = 0        # 本局已用悔棋次数（上限 UNDO_LIMIT，仅人人对弈）
         self.game_over = False
         self.winner = None
         self.end_reason = ""
@@ -1508,6 +1511,14 @@ class ChineseChessGame:
             self.execute_move(self.selected_piece, board_pos)
             return
 
+        # 目标格在物理规则内可走、但被反复棋禁令拦截 -> 警告音提示
+        if self.selected_piece is not None \
+                and board_pos in self.board.get_pseudo_legal_moves(self.selected_piece) \
+                and (self.selected_piece.pos, board_pos) in \
+                self.board._shuttle_forbidden(self.selected_piece.color):
+            self.audio.play_warning()
+            return  # 保持选中，允许改走其它方向
+
         clicked_piece = self.board.get_piece(*board_pos)
         if clicked_piece is not None and clicked_piece.color == self.current_turn:
             self.selected_piece = clicked_piece
@@ -1658,6 +1669,7 @@ class ChineseChessGame:
             self.robot_side = self._robot_home_side
             if self.current_turn == self.robot_side and not self.is_paused and not self.game_over:
                 self._schedule_robot()
+        self._undo_visible = self.robot_side is None
         self._sync_display_for_robot()
         self._state_dirty = True
 
@@ -1798,8 +1810,13 @@ class ChineseChessGame:
             self._book_trace = []
 
     def undo_move(self):
-        """悔棋；人机模式下一次撤销双方各一步，回到人类回合"""
+        """悔棋（仅人人对弈生效，每局限 UNDO_LIMIT 次）"""
+        if self.robot_side is not None:
+            return  # 人机对弈不允许悔棋
         if not self.board.history:
+            return
+        if self.undo_used >= UNDO_LIMIT:
+            self.audio.play_warning()  # 悔棋次数已用完
             return
 
         self._robot_pending = False
@@ -1827,6 +1844,8 @@ class ChineseChessGame:
             self.is_paused = False
             self.text = 'GAME IS RUNNING'
 
+        self.undo_used += 1
+        self._state_dirty = True
         self.audio.play_pause()
 
     def _robot_panel_line(self):
@@ -1852,6 +1871,7 @@ class ChineseChessGame:
         compact=True 时只画棋盘区（单窗口双棋盘的左视图），
         省略对局面板/操作说明/按钮/棋谱（只保留一份在右视图）
         """
+        self.ui.undo_visible = self._undo_visible
         self.ui.set_perspective(perspective)
         surface.fill(EMPTY_FILLED_COLOR)
 
@@ -1868,9 +1888,12 @@ class ChineseChessGame:
                        selected=(piece is self.selected_piece))
 
         self.ui.draw_legal_moves(surface, self.board, self.legal_moves)
+        undo_info = ((UNDO_LIMIT - self.undo_used, UNDO_LIMIT)
+                     if self.robot_side is None else None)
         self.ui.draw_turn_indicator(
             surface, self.current_turn,
-            self.board.is_in_check(self.current_turn) and not self.game_over
+            self.board.is_in_check(self.current_turn) and not self.game_over,
+            undo_info=undo_info,
         )
         self._draw_robot_status(surface)
 

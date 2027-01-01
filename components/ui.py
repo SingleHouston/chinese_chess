@@ -39,6 +39,7 @@ TEXTS = {
         "pvp": "双人对弈",
         "red": "红",
         "black": "黑",
+        "undo_left": "允许悔棋次数",
         "level_easy": "初级",
         "level_medium": "中级",
         "level_hard": "高级",
@@ -66,6 +67,7 @@ TEXTS = {
         "pvp": "Two Players",
         "red": "RED",
         "black": "BLACK",
+        "undo_left": "Undos left",
         "level_easy": "Easy",
         "level_medium": "Medium",
         "level_hard": "Hard",
@@ -173,6 +175,7 @@ class UI:
         self.instruct_pos = (self.play_width + block_size // 2, int(block_size * 2.1))
         # 操作说明行距收紧，面板整体上移，把空间留给棋谱
         self.instruct_row_h = 36
+        self.undo_visible = True  # 悔棋相关显示（计数/U键）仅人人对弈展示
         self.instruct_size = (self.sidebar_width - block_size,
                               len(INSTRUCTIONS) * self.instruct_row_h)
 
@@ -349,9 +352,12 @@ class UI:
             else:
                 pygame.draw.circle(screen, CAPTURE_RING_COLOR, (cx, cy), PIECE_RADIUS + 3, 3)
 
-    def draw_turn_indicator(self, screen, current_turn, in_check):
+    def draw_turn_indicator(self, screen, current_turn, in_check, undo_info=None):
         board_bottom = BOARD_TOP + (BOARD_ROWS - 1) * CELL_SIZE + FRAME_PADDING
         turn_label = self.tr("red_turn") if current_turn == RED_SIDE else self.tr("black_turn")
+        if undo_info is not None:
+            remaining, limit = undo_info
+            turn_label += f" （{self.tr('undo_left')}：{remaining}/{limit}）"
         turn_color = RED if current_turn == RED_SIDE else WHITE
         text = self.bottom_font.render(turn_label, True, turn_color)
         screen.blit(text, text.get_rect(center=(self.play_width // 2, board_bottom + 20)))
@@ -374,12 +380,16 @@ class UI:
         x, y = self.instruct_pos
         text_idx = 1 if self.lang == "zh" else 2
         key_idx = 0 if self.lang == "zh" else 1
-        for i, entry in enumerate(INSTRUCTIONS):
+        row_i = 0
+        for entry in INSTRUCTIONS:
             key = entry[0]
             if isinstance(key, (tuple, list)):  # 鼠标动作的"按键"也是双语的
                 key = key[key_idx]
+            if key == "U" and not self.undo_visible:
+                continue  # 人机对弈不显示悔棋按键
             desc = entry[text_idx]
-            row_y = y + i * self.instruct_row_h
+            row_y = y + row_i * self.instruct_row_h
+            row_i += 1
             desc_img = self.instruct_font.render(desc, True, color)
             key_img = self.instruct_font.render(key, True, color)
             screen.blit(desc_img, (x, row_y))
