@@ -606,14 +606,14 @@ class UI:
     def _draw_win_rules_cell(self, screen, box):
         """胜负规则图示（独立区域内左右两幕）：左=擒将者胜；右=白脸将禁止"""
         yc = box.top + int(box.height * 0.62)
-        # 左：帅擒将 → 帅胜（绿勾徽章）/ 将亡（红叉）
+        # 左：帅擒将 → 帅胜（绿勾徽章）/ 将亡（红叉），竖直方向（将在上、帅在下）
         cx1 = box.centerx - 76
-        self._mini_arrow(screen, (cx1 - 22, yc), (cx1 + 22, yc),
+        self._mini_arrow(screen, (cx1, yc + 8), (cx1, yc - 8),
                          color=CAPTURE_RING_COLOR)
-        self._mini_piece(screen, (cx1 - 38, yc), PIECE_LABELS[RED_SIDE][KING], RED)
-        self._mini_check_badge(screen, (cx1 - 38 + 14, yc - 14))
-        self._mini_piece(screen, (cx1 + 38, yc), PIECE_LABELS[BLACK_SIDE][KING], BLACK)
-        self._mini_cross(screen, (cx1 + 38, yc), size=15)
+        self._mini_piece(screen, (cx1, yc - 24), PIECE_LABELS[BLACK_SIDE][KING], BLACK)
+        self._mini_cross(screen, (cx1, yc - 24), size=15)
+        self._mini_piece(screen, (cx1, yc + 24), PIECE_LABELS[RED_SIDE][KING], RED)
+        self._mini_check_badge(screen, (cx1 + 14, yc + 24 - 14))
         # 右：两将同线照面（白脸将）→ 禁止（上下对峙，与棋盘方向一致）
         cx2 = box.centerx + 76
         self._mini_piece(screen, (cx2, yc - 24), PIECE_LABELS[BLACK_SIDE][KING], BLACK)
