@@ -988,11 +988,13 @@ class ChineseChessGame:
             except Exception as exc:
                 print(f"音频初始化失败: {exc}")
 
-        # 屏幕数量检测：有副屏才用双窗口（红方主屏、黑方副屏），
-        # 没有副屏自动退回单屏双棋盘模式
+        # 屏幕数量检测：双屏 -> 人人对弈双窗口（红方主屏、黑方副屏）；
+        # 单屏 -> 人机对弈，按人机模式启动单窗口单棋盘
         self._display_count = self._detect_display_count()
-        if self._display_count < 2:
-            self.two_window = False
+        self._start_robot_side = None if self._display_count >= 2 else ROBOT_SIDE
+        self.dual_mode = DUAL_SCREEN and self._start_robot_side is None
+        self.two_window = (TWO_WINDOW and self.dual_mode
+                           and self._display_count >= 2)
 
         # 脏标记：只在状态/尺寸变化时重绘，空闲帧不干活
         # （否则窗口放大后每帧全量重绘两个视角+整帧像素拷贝，拖窗口和最大化都卡）
@@ -1020,7 +1022,7 @@ class ChineseChessGame:
         self.end_reason = ""
 
         # 机器人对弈：robot_side=None 关闭；'red'/'black' 表示 AI 执哪方
-        self.robot_side = ROBOT_SIDE
+        self.robot_side = self._start_robot_side
         self._undo_visible = self.robot_side is None
         self.robot_level = ROBOT_DIFFICULTY
         self._robot_home_side = ROBOT_SIDE if ROBOT_SIDE in (RED_SIDE, BLACK_SIDE) else BLACK_SIDE
