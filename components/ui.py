@@ -544,22 +544,13 @@ class UI:
                 self._mini_dot(screen, pt(c, r))
             self._mini_piece(screen, pt(1, 1), label, RED)
 
-        elif ptype == ELEPHANT:  # 相：田字斜走不过河，红块=塞象眼，红叉=过河禁点
-            pt, _ = self._mini_lattice(screen, rect, 5, 7)
-            # 蓝色水带=楚河（上方为对方河岸，相/象不可过）
-            river_y = (pt(0, 2)[1] + pt(0, 3)[1]) / 2
-            left, right = pt(0, 0)[0] - 6, pt(4, 0)[0] + 6
-            band = pygame.Rect(int(left), int(river_y - 4),
-                               int(right - left), 8)
-            pygame.draw.rect(screen, (120, 170, 215), band, border_radius=3)
-            pygame.draw.rect(screen, WOOD_LINE, band, width=1, border_radius=3)
-            for c, r in ((0, 6), (4, 6)):      # 本方田字落点：可走
+        elif ptype == ELEPHANT:  # 相：田字斜走，红块=塞象眼
+            pt, _ = self._mini_lattice(screen, rect, 5, 5)
+            for c, r in ((0, 0), (4, 0), (0, 4), (4, 4)):
                 self._mini_dot(screen, pt(c, r))
-            for c, r in ((0, 2), (4, 2)):      # 过河落点：禁止
-                self._mini_cross(screen, pt(c, r), size=7)
-            for c, r in ((1, 5), (3, 5), (1, 3), (3, 3)):  # 象眼
+            for c, r in ((1, 1), (3, 1), (1, 3), (3, 3)):
                 self._mini_block(screen, pt(c, r))
-            self._mini_piece(screen, pt(2, 4), label, RED)
+            self._mini_piece(screen, pt(2, 2), label, RED)
 
         elif ptype == HORSE:  # 马：日字走法，红块=蹩马腿
             pt, _ = self._mini_lattice(screen, rect, 5, 5)
