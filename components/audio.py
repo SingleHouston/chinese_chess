@@ -17,7 +17,7 @@ CAPTURE_SAMPLES = {
     "H": "capture_horse.wav",     # 马 - horse galloping and neighing（裁剪 2.5s）
     "E": "capture_elephant.mp3",  # 象 - Elephant Trumpets Growls (D.jones)
     "A": "capture_advisor.wav",   # 士 - 鸣笛箭（尖锐哨声划空+箭矢命中，混合 2.0s）
-    "S": "capture_soldier.wav",   # 兵 - 中文集体喊杀"杀！杀！"（三国杀配音多声部混合 1.9s）
+    "S": "capture_soldier.mp3",   # 兵 - 全军冲锋喊杀 battle_army_assault（三国游戏原声 2.5s）
     "K": "capture_king.wav",      # 将/帅 - 刀剑砍到金属铠甲 Sword strikes armor (Mixkit 1.5s)
 }
 CHECK_SAMPLE = "check_cheer.wav"        # 将军 - 中文人群欢呼叫好（裁剪 2.5s）
