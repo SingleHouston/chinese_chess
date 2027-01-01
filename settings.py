@@ -4,7 +4,8 @@ DUAL_SCREEN = True      # 双棋盘模式：红/黑双方各自正向显示
 TWO_WINDOW = True       # 有副屏时：红方主屏、黑方副屏两个独立窗口；无副屏自动退回单屏双棋盘
 DEFAULT_LANG = "zh"     # 界面语言: "zh" 中文 / "en" English（游戏内可按 L 或点击 中/EN 按钮切换）
 FIXED_MAXIMIZED = True  # 双窗口时红/黑各占一块屏并最大化
-GOLDEN_WINDOW = True    # 单窗口(单棋盘)启动：居中显示，尺寸取屏幕黄金分割比例，可调整大小
+GOLDEN_WINDOW = True    # 单窗口(单棋盘)启动：尺寸取屏幕黄金分割比例，可调整大小
+WINDOW_TOP = True       # 启动窗口显示在屏幕最上方（水平居中）；False 则整体居中
 SWAP_SCREENS = False    # 红黑窗口屏幕对调（实际接线/枚举顺序与预期相反时改 True，游戏内按 B 也可切换）
 ROBOT_SIDE = 'black'    # 机器人执棋方: None=关闭人机 / 'red' / 'black'（游戏内按 A 切换难度/关闭）
 ROBOT_DIFFICULTY = "medium"  # 机器人难度: "easy" 初级(1层) / "medium" 中级(3层) / "hard" 高级(4层+进攻布局评估)

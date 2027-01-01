@@ -1174,7 +1174,7 @@ class ChineseChessGame:
 
     def _golden_window_rect(self):
         """返回 (w, h, x, y)：窗口尺寸为屏幕的黄金分割比例（1/φ ≈ 61.8%），
-        保持画布宽高比，在屏幕上居中"""
+        保持画布宽高比；WINDOW_TOP 时停靠屏幕最上方，否则整体居中"""
         phi = 1.618033988749895
         try:
             sizes = pygame.display.get_desktop_sizes()
@@ -1188,7 +1188,7 @@ class ChineseChessGame:
             w = max_w
             h = int(w * CANVAS_HEIGHT / CANVAS_WIDTH)
         x = (dw - w) // 2
-        y = (dh - h) // 2
+        y = 0 if WINDOW_TOP else (dh - h) // 2
         return w, h, x, y
 
     def _poll_window_size(self):
