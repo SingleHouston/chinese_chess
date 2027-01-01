@@ -1631,7 +1631,7 @@ class ChineseChessGame:
             record.by_robot = True  # 棋谱里给机器人着法加 ◆ 标记
 
         if record.captured is not None:
-            self.audio.play_capture()
+            self.audio.play_capture(record.piece.piece_type)  # 按攻方棋子播厮杀音
         else:
             self.audio.play_move()
 
@@ -1647,6 +1647,8 @@ class ChineseChessGame:
             self.end_game(self.current_turn, reason)
         else:
             self.current_turn = enemy
+            if self.board.is_in_check(enemy):
+                self.audio.play_check()  # 将军示警
 
         self._maybe_schedule_robot()
         return True
@@ -1805,7 +1807,10 @@ class ChineseChessGame:
         self.is_paused = True
         self.text = "RED WINS" if winner == RED_SIDE else "BLACK WINS"
         self.audio.pause_music()
-        self.audio.play_lose()
+        if self.robot_side is not None and winner == self.robot_side:
+            self.audio.play_lose()      # 输给机器人
+        else:
+            self.audio.play_victory()   # 凯旋号角（人人对弈或战胜机器人）
         # 把本局机器人的开局走法按胜负回写棋谱库（机器学习）
         if self.robot_side is not None and self._book_trace:
             self.book.record_game(self._book_trace, winner == self.robot_side)

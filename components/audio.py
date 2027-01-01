@@ -8,6 +8,19 @@ from pygame import mixer
 RES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "res")
 WOOD_MOVE_SAMPLES = ("wood_move.wav", "wood_move_2.wav", "wood_move_3.wav")  # 多种木质落子样本，播放时随机轮换
 
+# 吃子音效：按攻方棋子区分（楚汉厮杀风格，由 tools/make_sfx.py 合成；炮沿用爆炸声）
+CAPTURE_SAMPLES = {
+    "C": "capture_cannon.wav",    # 炮 - 炮火轰鸣
+    "R": "capture_rook.wav",      # 车 - 战车冲撞
+    "H": "capture_horse.wav",     # 马 - 战马冲杀
+    "E": "capture_elephant.wav",  # 象 - 巨象践踏
+    "A": "capture_advisor.wav",   # 士 - 挥剑斩杀
+    "S": "capture_soldier.wav",   # 兵 - 短兵相接
+    "K": "capture_king.wav",      # 将 - 主帅陨落
+}
+CHECK_SAMPLE = "check.wav"        # 将军 - 战鼓示警
+VICTORY_SAMPLE = "victory.wav"    # 胜利 - 凯旋号角
+
 
 def synthesize_wood_move(path, seed=20261226, f0=172, f1=291, f2=455):
     """合成一个简短的木头棋盘落子音效并写入 wav，返回路径；失败返回 None
@@ -107,6 +120,9 @@ class AudioManager:
         self.music_loaded = False
         self.is_muted = False
         self.sound_warning = None
+        self.sound_check = None
+        self.sound_victory = None
+        self._capture_sounds = {}
         self._wood_sounds = []
         self._wood_move_path = None
         self._wood_last_index = -1
@@ -143,6 +159,20 @@ class AudioManager:
                 self.sound_warning = mixer.Sound(file=warn_path)
             except Exception as exc:
                 print(f"警告音加载失败: {exc}")
+
+        # 分棋子吃子音效 + 将军 + 胜利号角
+        for ptype, filename in CAPTURE_SAMPLES.items():
+            try:
+                self._capture_sounds[ptype] = mixer.Sound(
+                    file=os.path.join(RES_DIR, filename))
+            except Exception as exc:
+                print(f"吃子音效加载失败({filename}): {exc}")
+        for attr, filename in (("sound_check", CHECK_SAMPLE),
+                               ("sound_victory", VICTORY_SAMPLE)):
+            try:
+                setattr(self, attr, mixer.Sound(file=os.path.join(RES_DIR, filename)))
+            except Exception as exc:
+                print(f"音效加载失败({filename}): {exc}")
 
         self._load_wood_move_sounds()
 
@@ -185,7 +215,10 @@ class AudioManager:
 
         for sound in (self.sound_start, self.sound_pause, self.sound_move,
                       self.sound_capture, self.sound_lose_game, self.sound_game_over,
-                      self.sound_warning):
+                      self.sound_warning, self.sound_check, self.sound_victory):
+            if sound:
+                sound.set_volume(volume)
+        for sound in self._capture_sounds.values():
             if sound:
                 sound.set_volume(volume)
         for sound in self._wood_sounds:
@@ -225,9 +258,23 @@ class AudioManager:
         if self.sound_warning:
             self.sound_warning.play()
 
-    def play_capture(self):
-        if self.sound_capture:
+    def play_capture(self, piece_type=None):
+        """吃子音效：按攻方棋子播放专属厮杀声；未知棋子回退通用音效"""
+        sound = self._capture_sounds.get(piece_type)
+        if sound is not None:
+            sound.play()
+        elif self.sound_capture:
             self.sound_capture.play()
+
+    def play_check(self):
+        """将军示警（战鼓）"""
+        if self.sound_check:
+            self.sound_check.play()
+
+    def play_victory(self):
+        """胜利凯旋号角"""
+        if self.sound_victory:
+            self.sound_victory.play()
 
     def play_lose(self):
         if self.sound_lose_game:
