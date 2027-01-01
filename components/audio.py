@@ -20,7 +20,7 @@ CAPTURE_SAMPLES = {
     "S": "capture_soldier.mp3",   # 兵 - 全军冲锋喊杀 battle_army_assault（三国游戏原声 2.5s）
     "K": "capture_king.wav",      # 将/帅 - 刀剑砍到金属铠甲 Sword strikes armor (Mixkit 1.5s)
 }
-CHECK_SAMPLE = "check_cheer.wav"        # 将军 - 中文人群欢呼叫好（裁剪 2.5s）
+CHECK_SAMPLE = "check_jiangjun.wav"     # 将军 - 干脆喊声"将军！"（0.57s）
 VICTORY_SAMPLE = "victory_horn.mp3"     # 胜利 - 战争号角 (adharca war horn)
 VICTORY_DRUMS_SAMPLE = "check.wav"      # 胜利垫音 - 战鼓 (Mixkit Drums of war call)
 LOSE_CANDIDATES = ("gameover_voice.mp3", "lost.wav")  # 失败 - 低沉男声 Game Over
