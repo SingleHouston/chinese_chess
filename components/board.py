@@ -201,24 +201,44 @@ class Board:
     def _shuttle_forbidden(self, color):
         """反复棋禁令：某方最近三步形成 A->B->A->B 往返时，下一步禁止再走 B->A。
 
+        两条豁免：
+        - 仅约束主动方：位于 B 的棋子正被对方攻击（被追击逃窜）时不适用
+        - 死局豁免：禁掉后没有任何其它合法走法时不适用，避免卡死
+
         返回被禁止的 (from_pos, to_pos) 走法集合。
         """
         own = [r for r in self.history if r.piece.color == color]
         if len(own) < 3:
             return set()
         m1, m2, m3 = own[-3], own[-2], own[-1]
-        if (m2.from_pos == m1.to_pos and m2.to_pos == m1.from_pos
+        if not (m2.from_pos == m1.to_pos and m2.to_pos == m1.from_pos
                 and m3.from_pos == m2.to_pos and m3.to_pos == m2.from_pos):
-            return {(m3.to_pos, m3.from_pos)}  # 禁止下一步 B->A
-        return set()
+            return set()
+        # 被动方豁免：棋子正被追击，只是逃命
+        if self.is_square_attacked(m3.to_pos[0], m3.to_pos[1],
+                                   self.opponent(color)):
+            return set()
+        forbidden = {(m3.to_pos, m3.from_pos)}  # 禁止下一步 B->A
+        # 死局豁免：该棋子被形势所逼无其它走法时，不冻结它
+        piece = self.grid[m3.to_pos[1]][m3.to_pos[0]]
+        if piece is not None and not self._piece_has_alternative(piece, forbidden):
+            return set()
+        return forbidden
 
-    def is_legal_move(self, piece, to_col, to_row):
+    def _piece_has_alternative(self, piece, forbidden):
+        """该棋子除被禁走法外是否还有其它合法走法（用核心校验，避免递归）"""
+        for to in self.get_pseudo_legal_moves(piece):
+            if (piece.pos, to) in forbidden:
+                continue
+            if self._is_legal_core(piece, to[0], to[1]):
+                return True
+        return False
+
+    def _is_legal_core(self, piece, to_col, to_row):
+        """物理合法性 + 王安全（不含反复棋禁令，供死局判断复用避免递归）"""
         if self.get_piece(piece.col, piece.row) is not piece:
             return False
         if (to_col, to_row) not in self.get_pseudo_legal_moves(piece):
-            return False
-        # 反复棋禁令
-        if (piece.pos, (to_col, to_row)) in self._shuttle_forbidden(piece.color):
             return False
 
         from_col, from_row = piece.col, piece.row
@@ -234,6 +254,14 @@ class Board:
         self.grid[from_row][from_col] = piece
         self.grid[to_row][to_col] = captured
         return legal
+
+    def is_legal_move(self, piece, to_col, to_row):
+        if not self._is_legal_core(piece, to_col, to_row):
+            return False
+        # 反复棋禁令
+        if (piece.pos, (to_col, to_row)) in self._shuttle_forbidden(piece.color):
+            return False
+        return True
 
     def get_legal_moves(self, piece):
         moves = [

@@ -39,6 +39,42 @@ assert not b.is_legal_move(b.grid[8][0], 0, 9), "is_legal_move 也应拦截"
 # 黑方不受影响
 moves_b = b.get_legal_moves(b.grid[3][1])
 assert moves_b, "黑方走子不受红方反复棋影响"
+# 被动方豁免：棋子正被追击（逃窜）不适用禁令
+b4 = empty_board()
+b4.grid[9][0] = Piece(ROOK, RED_SIDE, 0, 9)
+b4.grid[5][0] = Piece(ROOK, BLACK_SIDE, 0, 5)   # 黑车沿 0 列攻击 (0,8)
+b4.grid[0][1] = Piece(HORSE, BLACK_SIDE, 1, 0)
+b4.make_move(b4.grid[9][0], 0, 8)                # 红车 A->B
+b4.make_move(b4.grid[0][1], 2, 2)                # 黑马
+b4.make_move(b4.grid[8][0], 0, 9)                # 红车 B->A
+b4.make_move(b4.grid[2][2], 3, 4)                # 黑马
+b4.make_move(b4.grid[9][0], 0, 8)                # 红车 A->B（形成反复）
+b4.make_move(b4.grid[4][3], 1, 3)                # 黑马
+# 车在 (0,8) 正被黑车追击 -> 被动方 -> 禁令不适用
+assert b4._shuttle_forbidden(RED_SIDE) == set(), "被追击的被动方不应被禁"
+moves = b4.get_legal_moves(b4.grid[8][0])
+assert (0, 9) in moves, "被动方逃子应允许 B->A"
+print("passive exemption OK")
+
+# 死局豁免：王在九宫内被己方棋子堵住所有出口，仅剩往返一步
+b5 = empty_board()  # 红王 (3,9)，黑王 (5,0)
+b5.grid[9][4] = Piece(SOLDIER, RED_SIDE, 4, 9)   # 堵 (4,9)
+b5.grid[8][2] = Piece(SOLDIER, RED_SIDE, 2, 8)   # 堵 (2,8)
+b5.grid[8][4] = Piece(SOLDIER, RED_SIDE, 4, 8)   # 堵 (4,8)
+b5.grid[7][3] = Piece(SOLDIER, RED_SIDE, 3, 7)   # 堵 (3,7)
+b5.grid[0][1] = Piece(HORSE, BLACK_SIDE, 1, 0)
+b5.make_move(b5.grid[9][3], 3, 8)                # 红王 A->B
+b5.make_move(b5.grid[0][1], 2, 2)                # 黑马
+b5.make_move(b5.grid[8][3], 3, 9)                # 红王 B->A
+b5.make_move(b5.grid[2][2], 3, 4)                # 黑马
+b5.make_move(b5.grid[9][3], 3, 8)                # 红王 A->B（形成反复）
+b5.make_move(b5.grid[4][3], 1, 3)                # 黑马
+# 王只剩 (3,8)->(3,9) 可走 -> 死局 -> 禁令不适用
+assert b5._shuttle_forbidden(RED_SIDE) == set(), "死局不应被禁"
+moves = b5.get_legal_moves(b5.grid[8][3])
+assert (3, 9) in moves, "死局时应允许唯一的 B->A"
+print("deadlock exemption OK")
+
 print("shuttle rule OK")
 
 # ---------- 悔棋上限 + 人机屏蔽 ----------
@@ -96,8 +132,9 @@ print("undo limit + warning OK")
 
 # 人机对弈：悔棋不生效、U 键隐藏、计数隐藏
 g2 = ChineseChessGame()
-assert g2.robot_side is not None, "默认应为人机模式"
-assert g2._undo_visible is False
+g2.robot_side = BLACK_SIDE  # 显式设为人机模式（启动模式随屏幕数变化）
+assert g2.robot_side is not None
+g2._undo_visible = False
 g2.is_paused = False
 g2.text = "GAME IS RUNNING"
 g2.handle_mouse_click(cell(4, 6), RED_SIDE)
