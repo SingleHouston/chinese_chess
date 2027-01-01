@@ -431,13 +431,13 @@ class UI:
 
         top = self.instruct_pos[1]
         bottom = self.height - self.block_size // 2
-        win_h = 118                      # 底部胜负规则区高度
+        win_h = 128                      # 底部胜负规则区高度
         piece_bottom = bottom - win_h
         cols, rows = 2, 4
         cell_w = (w - 16) / cols
         cell_h = (piece_bottom - top) / rows
-        order = [KING, ADVISOR, ELEPHANT, HORSE, ROOK, CANNON,
-                 (SOLDIER, False), (SOLDIER, True)]  # 兵：未过河 / 已过河
+        order = [KING, ADVISOR, (SOLDIER, False), (SOLDIER, True),
+                 ELEPHANT, HORSE, ROOK, CANNON]  # 兵：未过河 / 已过河
         for i, item in enumerate(order):
             c, r = i % cols, i // cols
             rect = pygame.Rect(int(8 + c * cell_w), int(top + r * cell_h),
@@ -544,13 +544,22 @@ class UI:
                 self._mini_dot(screen, pt(c, r))
             self._mini_piece(screen, pt(1, 1), label, RED)
 
-        elif ptype == ELEPHANT:  # 相：田字斜走，红块=塞象眼
-            pt, _ = self._mini_lattice(screen, rect, 5, 5)
-            for c, r in ((0, 0), (4, 0), (0, 4), (4, 4)):
+        elif ptype == ELEPHANT:  # 相：田字斜走不过河，红块=塞象眼，红叉=过河禁点
+            pt, _ = self._mini_lattice(screen, rect, 5, 7)
+            # 蓝色水带=楚河（上方为对方河岸，相/象不可过）
+            river_y = (pt(0, 2)[1] + pt(0, 3)[1]) / 2
+            left, right = pt(0, 0)[0] - 6, pt(4, 0)[0] + 6
+            band = pygame.Rect(int(left), int(river_y - 4),
+                               int(right - left), 8)
+            pygame.draw.rect(screen, (120, 170, 215), band, border_radius=3)
+            pygame.draw.rect(screen, WOOD_LINE, band, width=1, border_radius=3)
+            for c, r in ((0, 6), (4, 6)):      # 本方田字落点：可走
                 self._mini_dot(screen, pt(c, r))
-            for c, r in ((1, 1), (3, 1), (1, 3), (3, 3)):
+            for c, r in ((0, 2), (4, 2)):      # 过河落点：禁止
+                self._mini_cross(screen, pt(c, r), size=7)
+            for c, r in ((1, 5), (3, 5), (1, 3), (3, 3)):  # 象眼
                 self._mini_block(screen, pt(c, r))
-            self._mini_piece(screen, pt(2, 2), label, RED)
+            self._mini_piece(screen, pt(2, 4), label, RED)
 
         elif ptype == HORSE:  # 马：日字走法，红块=蹩马腿
             pt, _ = self._mini_lattice(screen, rect, 5, 5)
@@ -614,14 +623,14 @@ class UI:
         self._mini_check_badge(screen, (cx1 - 38 + 14, yc - 14))
         self._mini_piece(screen, (cx1 + 38, yc), PIECE_LABELS[BLACK_SIDE][KING], BLACK)
         self._mini_cross(screen, (cx1 + 38, yc), size=15)
-        # 右：两将照面（白脸将）→ 禁止
+        # 右：两将同线照面（白脸将）→ 禁止（上下对峙，与棋盘方向一致）
         cx2 = box.centerx + 76
-        self._mini_piece(screen, (cx2 - 38, yc), PIECE_LABELS[RED_SIDE][KING], RED)
-        self._mini_piece(screen, (cx2 + 38, yc), PIECE_LABELS[BLACK_SIDE][KING], BLACK)
-        x_dash = cx2 - 38 + 18
-        while x_dash < cx2 + 38 - 18:
-            pygame.draw.line(screen, GRAY, (x_dash, yc), (x_dash + 6, yc), 2)
-            x_dash += 12
+        self._mini_piece(screen, (cx2, yc - 24), PIECE_LABELS[BLACK_SIDE][KING], BLACK)
+        self._mini_piece(screen, (cx2, yc + 24), PIECE_LABELS[RED_SIDE][KING], RED)
+        y_dash = yc - 24 + 17
+        while y_dash < yc + 24 - 17:
+            pygame.draw.line(screen, GRAY, (cx2, y_dash), (cx2, y_dash + 5), 2)
+            y_dash += 10
         self._mini_cross(screen, (cx2, yc), size=8)
 
     def draw_score(self, screen, red_score, black_score):
