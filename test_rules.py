@@ -92,12 +92,16 @@ class _AudioStub:
         return lambda *a, **k: None
 
 
-def cell(c, r):
-    return (40 + c * 60, 120 + r * 60)
+def cell(c, r, game=None):  # 红方视角像素坐标（跟随 UI 布局，含左侧规则面板偏移）
+    gg = game or g
+    gg.ui.set_perspective(RED_SIDE)
+    return gg.ui.board_to_pixel(c, r)
 
 
-def cell_black(c, r):  # 黑方视角镜像
-    return (40 + (8 - c) * 60, 120 + (9 - r) * 60)
+def cell_black(c, r, game=None):  # 黑方视角镜像
+    gg = game or g
+    gg.ui.set_perspective(BLACK_SIDE)
+    return gg.ui.board_to_pixel(c, r)
 
 
 # 人人对弈：限 2 次，第 3 次警告

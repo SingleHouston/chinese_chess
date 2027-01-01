@@ -1865,7 +1865,7 @@ class ChineseChessGame:
         if self.current_turn == self.robot_side and not self.is_paused:
             img = self.ui.subtitle_font.render(
                 self.ui.tr("robot_thinking"), True, HIGHLIGHT_COLOR)
-            surface.blit(img, img.get_rect(center=(self.ui.play_width // 2, 74)))
+            surface.blit(img, img.get_rect(center=(self.ui.board_cx, 74)))
 
     def _draw_view(self, surface, perspective, compact=False):
         """绘制单个视角（红方视角或黑方视角）
@@ -1874,11 +1874,13 @@ class ChineseChessGame:
         省略对局面板/操作说明/按钮/棋谱（只保留一份在右视图）
         """
         self.ui.undo_visible = self._undo_visible
+        self.ui.set_board_layout(compact)
         self.ui.set_perspective(perspective)
         surface.fill(EMPTY_FILLED_COLOR)
 
         self.ui.draw_game_area(surface)
         if not compact:
+            self.ui.draw_rules_pane(surface)
             self.ui.draw_sidebar(surface)
 
         last_move = self.board.history[-1] if self.board.history else None

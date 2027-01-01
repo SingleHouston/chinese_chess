@@ -22,6 +22,7 @@ TEXTS = {
         "black_turn": "黑方回合",
         "check": "将军!",
         "panel": "对局面板",
+        "rules": "规则",
         "score": "比分",
         "begin": "游戏开始",
         "pause": "游戏暂停",
@@ -50,6 +51,7 @@ TEXTS = {
         "black_turn": "BLACK TURN",
         "check": "CHECK!",
         "panel": "PANEL",
+        "rules": "Rules",
         "score": "Score",
         "begin": "GAME BEGIN",
         "pause": "GAME PAUSE",
@@ -153,7 +155,11 @@ class UI:
         self.perspective = RED_SIDE
         self.lang = DEFAULT_LANG
 
-        self.play_width = block_size * PLAY_AREA_COL
+        # 三栏布局：左侧规则面板（与右边栏等宽对称）| 中间棋盘 | 右侧边栏
+        self.left_panel_w = LEFT_PANEL_COL * BASE_BLOCK_SIZE
+        self.play_area_w = block_size * PLAY_AREA_COL
+
+        self.play_width = self.left_panel_w + self.play_area_w
         self.sidebar_width = block_size * SIDEBAR_COL
 
         self.title_font = get_font(44, bold=True)
@@ -169,8 +175,14 @@ class UI:
         self.status_font = get_font(24, bold=True)
         self.bottom_font = get_font(22, bold=True)
         self.instruct_font = get_font(20)
+        self.rules_piece_font = get_font(15, bold=True)
 
-        self.notes_pos = (self.play_width // 2, self.height // 2 - block_size * 2)
+        self.compact_layout = False  # 双棋盘左视图（无左右面板）时为 True
+        self.board_area_x = self.left_panel_w
+        self.board_left = BOARD_LEFT
+        self.board_cx = self.board_area_x + self.play_area_w // 2
+
+        self.notes_pos = (self.board_cx, self.height // 2 - block_size * 2)
         self.header_pos = (self.play_width + block_size // 2, int(block_size * 0.8))
         self.instruct_pos = (self.play_width + block_size // 2, int(block_size * 2.1))
         # 操作说明行距收紧，面板整体上移，把空间留给棋谱
@@ -206,6 +218,15 @@ class UI:
         self.scrollbar_dragging = False
         self._drag_grab_offset = 0
 
+    def set_board_layout(self, compact):
+        """切换棋盘区域布局：compact=双棋盘左视图（无左右面板，画布从 0 开始）"""
+        self.compact_layout = compact
+        self.board_area_x = 0 if compact else self.left_panel_w
+        self.board_left = (self.board_area_x
+                           + (self.play_area_w - (BOARD_COLS - 1) * CELL_SIZE) // 2)
+        self.board_cx = self.board_area_x + self.play_area_w // 2
+        self.notes_pos = (self.board_cx, self.height // 2 - self.block_size * 2)
+
     def set_perspective(self, perspective):
         self.perspective = perspective
 
@@ -227,11 +248,11 @@ class UI:
         if self.perspective == BLACK_SIDE:
             col = BOARD_COLS - 1 - col
             row = BOARD_ROWS - 1 - row
-        return (BOARD_LEFT + col * CELL_SIZE, BOARD_TOP + row * CELL_SIZE)
+        return (self.board_left + col * CELL_SIZE, BOARD_TOP + row * CELL_SIZE)
 
     def pixel_to_board(self, pos):
         x, y = pos
-        col = round((x - BOARD_LEFT) / CELL_SIZE)
+        col = round((x - self.board_left) / CELL_SIZE)
         row = round((y - BOARD_TOP) / CELL_SIZE)
         if self.perspective == BLACK_SIDE:
             col = BOARD_COLS - 1 - col
@@ -246,18 +267,19 @@ class UI:
 
     def draw_game_area(self, screen):
         """绘制游戏区域与木质象棋棋盘"""
-        screen.fill(BACKGROUND_COLOR, rect=(0, 0, self.play_width, self.height))
+        screen.fill(BACKGROUND_COLOR,
+                    rect=(self.board_area_x, 0, self.play_area_w, self.height))
         pygame.draw.rect(screen, BORDER_COLOR,
-                         rect=(0, 0, self.play_width, self.height), width=1)
+                         rect=(self.board_area_x, 0, self.play_area_w, self.height), width=1)
 
         title_font = self.title_font if self.lang == "zh" else self.notes_font
         title = title_font.render(self.tr("title"), True, SCORE_COLOR)
-        screen.blit(title, title.get_rect(center=(self.play_width // 2, 36)))
+        screen.blit(title, title.get_rect(center=(self.board_cx, 36)))
 
         grid_w = (BOARD_COLS - 1) * CELL_SIZE
         grid_h = (BOARD_ROWS - 1) * CELL_SIZE
         frame_rect = pygame.Rect(
-            BOARD_LEFT - FRAME_PADDING,
+            self.board_left - FRAME_PADDING,
             BOARD_TOP - FRAME_PADDING,
             grid_w + FRAME_PADDING * 2,
             grid_h + FRAME_PADDING * 2,
@@ -308,11 +330,11 @@ class UI:
         left_text = self.river_font.render("楚  河", True, WOOD_LINE)
         right_text = self.river_font.render("漢  界", True, WOOD_LINE)
         if self.perspective == BLACK_SIDE:
-            left_x = BOARD_LEFT + 6 * CELL_SIZE
-            right_x = BOARD_LEFT + 2 * CELL_SIZE
+            left_x = self.board_left + 6 * CELL_SIZE
+            right_x = self.board_left + 2 * CELL_SIZE
         else:
-            left_x = BOARD_LEFT + 2 * CELL_SIZE
-            right_x = BOARD_LEFT + 6 * CELL_SIZE
+            left_x = self.board_left + 2 * CELL_SIZE
+            right_x = self.board_left + 6 * CELL_SIZE
         screen.blit(left_text, left_text.get_rect(center=(left_x, river_y)))
         screen.blit(right_text, right_text.get_rect(center=(right_x, river_y)))
 
@@ -360,11 +382,11 @@ class UI:
             turn_label += f" （{self.tr('undo_left')}：{remaining}/{limit}）"
         turn_color = RED if current_turn == RED_SIDE else WHITE
         text = self.bottom_font.render(turn_label, True, turn_color)
-        screen.blit(text, text.get_rect(center=(self.play_width // 2, board_bottom + 20)))
+        screen.blit(text, text.get_rect(center=(self.board_cx, board_bottom + 20)))
 
         if in_check:
             warn = self.bottom_font.render(self.tr("check"), True, HIGHLIGHT_COLOR)
-            screen.blit(warn, warn.get_rect(center=(self.play_width // 2, board_bottom + 50)))
+            screen.blit(warn, warn.get_rect(center=(self.board_cx, board_bottom + 50)))
 
     def draw_sidebar(self, screen):
         """绘制侧边栏"""
@@ -395,12 +417,190 @@ class UI:
             screen.blit(desc_img, (x, row_y))
             screen.blit(key_img, (x + 220, row_y))
 
+    # ---------- 左侧规则面板（纯图示，无文字描述） ----------
+
+    def draw_rules_pane(self, screen):
+        """左侧规则面板：用迷你棋盘图示每个棋子的走法与胜负规则"""
+        w = self.left_panel_w
+        pygame.draw.rect(screen, BORDER_COLOR, rect=(0, 0, w, self.height), width=1)
+        header = self.status_font.render(self.tr("rules"), True, SCORE_COLOR)
+        screen.blit(header, (self.block_size // 2, self.header_pos[1]))
+
+        top = self.instruct_pos[1]
+        bottom = self.height - self.block_size // 2
+        cols, rows = 2, 4
+        cell_w = (w - 16) / cols
+        cell_h = (bottom - top) / rows
+        order = [KING, ADVISOR, ELEPHANT, HORSE, ROOK, CANNON, SOLDIER, None]
+        for i, ptype in enumerate(order):
+            c, r = i % cols, i // cols
+            rect = pygame.Rect(int(8 + c * cell_w), int(top + r * cell_h),
+                               int(cell_w), int(cell_h))
+            if ptype is None:
+                self._draw_win_rules_cell(screen, rect)
+            else:
+                self._draw_piece_rule_cell(screen, rect, ptype)
+
+    def _mini_lattice(self, screen, rect, cols, rows, palace=False):
+        """在矩形内绘制 cols×rows 路交叉点阵，返回取点函数 pt(col, row)"""
+        pad = 12
+        s = min((rect.width - 2 * pad) / max(1, cols - 1),
+                (rect.height - 2 * pad) / max(1, rows - 1), 30)
+        gw, gh = s * (cols - 1), s * (rows - 1)
+        ox, oy = rect.centerx - gw / 2, rect.centery - gh / 2
+        bg = pygame.Rect(0, 0, gw + 18, gh + 18)
+        bg.center = (rect.centerx, rect.centery)
+        pygame.draw.rect(screen, WOOD_LIGHT, bg, border_radius=4)
+        pygame.draw.rect(screen, WOOD_DARK, bg, width=1, border_radius=4)
+        for c in range(cols):
+            pygame.draw.line(screen, WOOD_LINE,
+                             (ox + c * s, oy), (ox + c * s, oy + gh), 1)
+        for r in range(rows):
+            pygame.draw.line(screen, WOOD_LINE,
+                             (ox, oy + r * s), (ox + gw, oy + r * s), 1)
+        if palace:  # 九宫斜线
+            pygame.draw.line(screen, WOOD_LINE, (ox, oy), (ox + gw, oy + gh), 1)
+            pygame.draw.line(screen, WOOD_LINE, (ox + gw, oy), (ox, oy + gh), 1)
+
+        def pt(c, r):
+            return (int(ox + c * s), int(oy + r * s))
+        return pt, s
+
+    def _mini_piece(self, screen, center, label, color, radius=13):
+        """迷你棋子（与大棋子同款木纹样式）"""
+        cx, cy = int(center[0]), int(center[1])
+        pygame.draw.circle(screen, PIECE_SHADOW, (cx + 1, cy + 2), radius)
+        pygame.draw.circle(screen, WOOD_LINE, (cx, cy), radius)
+        pygame.draw.circle(screen, PIECE_EDGE, (cx, cy), radius - 1)
+        pygame.draw.circle(screen, PIECE_FACE, (cx, cy), radius - 3)
+        pygame.draw.circle(screen, color, (cx, cy), radius - 4, 1)
+        img = self.rules_piece_font.render(label, True, color)
+        screen.blit(img, img.get_rect(center=(cx, cy - 1)))
+
+    def _mini_dot(self, screen, pos):
+        """可走点（绿点，与棋盘上选子后的提示点一致）"""
+        pygame.draw.circle(screen, LEGAL_DOT_COLOR, pos, 5)
+        pygame.draw.circle(screen, WOOD_LINE, pos, 5, 1)
+
+    def _mini_block(self, screen, pos):
+        """障碍点（蹩马腿/塞象眼）：红色小方块"""
+        r = pygame.Rect(0, 0, 9, 9)
+        r.center = pos
+        pygame.draw.rect(screen, CAPTURE_RING_COLOR, r, border_radius=2)
+
+    def _mini_arrow(self, screen, p1, p2, color=LEGAL_DOT_COLOR):
+        """方向箭头"""
+        x1, y1 = p1
+        x2, y2 = p2
+        pygame.draw.line(screen, color, p1, p2, 2)
+        ang = math.atan2(y2 - y1, x2 - x1)
+        for da in (math.radians(150), math.radians(-150)):
+            pygame.draw.line(screen, color, p2,
+                             (x2 + 8 * math.cos(ang + da),
+                              y2 + 8 * math.sin(ang + da)), 2)
+
+    def _mini_cross(self, screen, center, size=9, color=CAPTURE_RING_COLOR):
+        """红色叉号（被吃/禁止）"""
+        cx, cy = int(center[0]), int(center[1])
+        pygame.draw.line(screen, color, (cx - size, cy - size),
+                         (cx + size, cy + size), 3)
+        pygame.draw.line(screen, color, (cx - size, cy + size),
+                         (cx + size, cy - size), 3)
+
+    def _draw_piece_rule_cell(self, screen, rect, ptype):
+        """单个棋子的走法图示"""
+        label = PIECE_LABELS[RED_SIDE][ptype]
+
+        if ptype == KING:  # 帅：九宫内一步直走
+            pt, _ = self._mini_lattice(screen, rect, 3, 3, palace=True)
+            for c, r in ((0, 1), (2, 1), (1, 0), (1, 2)):
+                self._mini_dot(screen, pt(c, r))
+            self._mini_piece(screen, pt(1, 1), label, RED)
+
+        elif ptype == ADVISOR:  # 仕：九宫内一步斜走
+            pt, _ = self._mini_lattice(screen, rect, 3, 3, palace=True)
+            for c, r in ((0, 0), (2, 0), (0, 2), (2, 2)):
+                self._mini_dot(screen, pt(c, r))
+            self._mini_piece(screen, pt(1, 1), label, RED)
+
+        elif ptype == ELEPHANT:  # 相：田字斜走，红块=塞象眼
+            pt, _ = self._mini_lattice(screen, rect, 5, 5)
+            for c, r in ((0, 0), (4, 0), (0, 4), (4, 4)):
+                self._mini_dot(screen, pt(c, r))
+            for c, r in ((1, 1), (3, 1), (1, 3), (3, 3)):
+                self._mini_block(screen, pt(c, r))
+            self._mini_piece(screen, pt(2, 2), label, RED)
+
+        elif ptype == HORSE:  # 马：日字走法，红块=蹩马腿
+            pt, _ = self._mini_lattice(screen, rect, 5, 5)
+            for c, r in ((1, 0), (3, 0), (0, 1), (4, 1),
+                         (0, 3), (4, 3), (1, 4), (3, 4)):
+                self._mini_dot(screen, pt(c, r))
+            for c, r in ((2, 1), (2, 3), (1, 2), (3, 2)):
+                self._mini_block(screen, pt(c, r))
+            self._mini_piece(screen, pt(2, 2), label, RED)
+
+        elif ptype == ROOK:  # 车：直线任意远
+            pt, _ = self._mini_lattice(screen, rect, 5, 5)
+            center = pt(2, 2)
+            for target in (pt(2, 0), pt(2, 4), pt(0, 2), pt(4, 2)):
+                self._mini_arrow(screen, center, target)
+            self._mini_piece(screen, center, label, RED)
+
+        elif ptype == CANNON:  # 炮：直行如车，隔一子吃子
+            pt, _ = self._mini_lattice(screen, rect, 5, 5)
+            origin = pt(1, 2)
+            for c, r in ((1, 0), (1, 1), (1, 3), (1, 4)):
+                self._mini_dot(screen, pt(c, r))
+            screen_pos = pt(3, 2)  # 炮架
+            pygame.draw.circle(screen, GRAY, screen_pos, 8)
+            pygame.draw.circle(screen, WOOD_LINE, screen_pos, 8, 1)
+            target = pt(4, 2)
+            self._mini_arrow(screen, origin, target, color=CAPTURE_RING_COLOR)
+            self._mini_piece(screen, target,
+                             PIECE_LABELS[BLACK_SIDE][SOLDIER], BLACK)
+            pygame.draw.circle(screen, CAPTURE_RING_COLOR, target, 16, 2)
+            self._mini_piece(screen, origin, label, RED)
+
+        elif ptype == SOLDIER:  # 兵：过河前直行，过河后可横走（图示已过河三方向）
+            pt, s = self._mini_lattice(screen, rect, 3, 3)
+            # 兵线下方画一条河，表示已过河
+            river_y = pt(0, 1)[1] + s / 2
+            left, right = pt(0, 0)[0] - 6, pt(2, 0)[0] + 6
+            band = pygame.Rect(int(left), int(river_y - 4),
+                               int(right - left), 8)
+            pygame.draw.rect(screen, (120, 170, 215), band, border_radius=3)
+            pygame.draw.rect(screen, WOOD_LINE, band, width=1, border_radius=3)
+            for c, r in ((1, 0), (0, 1), (2, 1)):
+                self._mini_dot(screen, pt(c, r))
+            self._mini_piece(screen, pt(1, 1), label, RED)
+
+    def _draw_win_rules_cell(self, screen, rect):
+        """胜负规则图示：上=擒将获胜；下=白脸将禁止"""
+        y1 = rect.top + int(rect.height * 0.28)
+        y2 = rect.top + int(rect.height * 0.74)
+        xl, xr = rect.centerx - 42, rect.centerx + 42
+        # 上：红帅吃黑将 → 胜
+        self._mini_arrow(screen, (xl + 16, y1), (xr - 16, y1),
+                         color=CAPTURE_RING_COLOR)
+        self._mini_piece(screen, (xl, y1), PIECE_LABELS[RED_SIDE][KING], RED)
+        self._mini_piece(screen, (xr, y1), PIECE_LABELS[BLACK_SIDE][KING], BLACK)
+        self._mini_cross(screen, (xr, y1), size=15)
+        # 下：两将照面（白脸将）→ 禁止
+        self._mini_piece(screen, (xl, y2), PIECE_LABELS[RED_SIDE][KING], RED)
+        self._mini_piece(screen, (xr, y2), PIECE_LABELS[BLACK_SIDE][KING], BLACK)
+        x_dash = xl + 18
+        while x_dash < xr - 18:
+            pygame.draw.line(screen, GRAY, (x_dash, y2), (x_dash + 6, y2), 2)
+            x_dash += 12
+        self._mini_cross(screen, ((xl + xr) // 2, y2), size=8)
+
     def draw_score(self, screen, red_score, black_score):
         """在棋盘下方绘制双方吃子得分"""
         text = self.bottom_font.render(
             f'{self.tr("score")}: {red_score} : {black_score}', True, SCORE_COLOR)
         board_bottom = BOARD_TOP + (BOARD_ROWS - 1) * CELL_SIZE + FRAME_PADDING
-        screen.blit(text, text.get_rect(center=(self.play_width // 2, board_bottom + 84)))
+        screen.blit(text, text.get_rect(center=(self.board_cx, board_bottom + 84)))
 
     def draw_text(self, screen, text, subtext=None):
         """绘制游戏状态文本；text 是状态键（如 'GAME BEGIN'），subtext 是文案 key"""
@@ -423,7 +623,7 @@ class UI:
             sub_line = None
 
         box_h = 160 if sub_line else 124
-        box_rect = pygame.Rect(0, 0, self.play_width - 60, box_h)
+        box_rect = pygame.Rect(0, 0, self.play_area_w - 60, box_h)
         box_rect.center = (self.notes_pos[0], self.notes_pos[1] + 26)
 
         backdrop = pygame.Surface((box_rect.width, box_rect.height), pygame.SRCALPHA)
