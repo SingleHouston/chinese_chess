@@ -16,11 +16,11 @@ CAPTURE_SAMPLES = {
     "R": "capture_rook.mp3",      # 车 - Car Crash with Glass (magnuswaker)，战车冲撞碎裂
     "H": "capture_horse.wav",     # 马 - horse galloping and neighing（裁剪 2.5s）
     "E": "capture_elephant.mp3",  # 象 - Elephant Trumpets Growls (D.jones)
-    "A": "capture_advisor.wav",   # 士 - 弓箭近射命中 CompoundBow_CloseTarget（裁剪 2.0s）
-    "S": "capture_soldier.wav",   # 兵 - 士兵集体喊杀 Warrior's Battle Chants（裁剪 3.0s）
-    "K": "capture_king.wav",      # 将/帅 - 矮人战士怒吼 Grumpy Dwarf Warrior（裁剪 3.0s）
+    "A": "capture_advisor.wav",   # 士 - 鸣笛箭（尖锐哨声划空+箭矢命中，混合 2.0s）
+    "S": "capture_soldier.wav",   # 兵 - 中文集体喊杀"杀！杀！"（三国杀配音多声部混合 1.9s）
+    "K": "capture_king.wav",      # 将/帅 - 刀剑砍到金属铠甲 Sword strikes armor (Mixkit 1.5s)
 }
-CHECK_SAMPLE = "check_cheer.wav"        # 将军 - 古代士兵集体欢呼（裁剪 2.5s）
+CHECK_SAMPLE = "check_cheer.wav"        # 将军 - 中文人群欢呼叫好（裁剪 2.5s）
 VICTORY_SAMPLE = "victory_horn.mp3"     # 胜利 - 战争号角 (adharca war horn)
 VICTORY_DRUMS_SAMPLE = "check.wav"      # 胜利垫音 - 战鼓 (Mixkit Drums of war call)
 LOSE_CANDIDATES = ("gameover_voice.mp3", "lost.wav")  # 失败 - 低沉男声 Game Over
