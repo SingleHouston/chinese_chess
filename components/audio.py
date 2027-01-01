@@ -12,7 +12,7 @@ WOOD_MOVE_SAMPLES = ("wood_move.wav", "wood_move_2.wav", "wood_move_3.wav")  # �
 # 素材：Pixabay 参考音效对应的 Freesound 原版/同款（CC 协议，预览 HQ mp3）
 CAPTURE_SAMPLES = {
     "C": "capture_cannon.wav",    # 炮 - 炮火轰鸣（原爆炸声）
-    "R": "capture_rook.mp3",      # 车 - Single Gunshot 5.4 (morganpurkis)
+    "R": "capture_rook.mp3",      # 车 - Car Crash with Glass (magnuswaker)，战车冲撞碎裂
     "H": "capture_horse.wav",     # 马 - horse galloping and neighing（裁剪 2.5s）
     "E": "capture_elephant.mp3",  # 象 - Elephant Trumpets Growls (D.jones)
     "A": "capture_advisor.wav",   # 士 - Single Sword Strikes SFX（裁剪 2.0s）
