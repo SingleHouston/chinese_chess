@@ -965,7 +965,8 @@ class ChineseChessGame:
     @print_function_name
     def __init__(self):
         enable_dpi_awareness()
-        self.dual_mode = DUAL_SCREEN
+        # 人机对弈界面用单窗口单棋盘；双人对弈才用双棋盘/双窗口
+        self.dual_mode = DUAL_SCREEN and ROBOT_SIDE is None
         self.two_window = TWO_WINDOW and self.dual_mode
         if self.dual_mode:
             os.environ.setdefault("SDL_VIDEO_WINDOW_POS", "0,0")
@@ -1145,17 +1146,61 @@ class ChineseChessGame:
         if self.dual_mode and not self.two_window and len(layout) > 1:
             win_w = layout[0][2] + layout[1][2]
             win_h = max(layout[0][3], layout[1][3])
-        flags = 0 if FIXED_MAXIMIZED else pygame.RESIZABLE
-        self.screen = pygame.display.set_mode((win_w, win_h), flags)
-        pygame.display.set_caption(caption)
-        if FIXED_MAXIMIZED:
-            self._maximize_main_window()
+        if not self.dual_mode and GOLDEN_WINDOW:
+            # 黄金分割窗口：尺寸 = 屏幕短边/φ（保持画布宽高比），居中
+            gw, gh, gx, gy = self._golden_window_rect()
+            self.screen = pygame.display.set_mode((gw, gh), pygame.RESIZABLE)
+            pygame.display.set_caption(caption)
+            try:
+                pygame.display.set_window_position(gx, gy)
+            except Exception:
+                pass  # WSLg/Wayland 下定位无效，合成器默认居中
+        else:
+            flags = 0 if FIXED_MAXIMIZED else pygame.RESIZABLE
+            self.screen = pygame.display.set_mode((win_w, win_h), flags)
+            pygame.display.set_caption(caption)
+            if FIXED_MAXIMIZED:
+                self._maximize_main_window()
         self.dual_canvas = None
         if self.dual_mode:
             self.dual_canvas = pygame.Surface((DUAL_TOTAL_W, CANVAS_HEIGHT)).convert()
         self._state_dirty = True
         self._scale_dirty = True
         self._update_viewports()
+
+    def _golden_window_rect(self):
+        """返回 (w, h, x, y)：窗口尺寸为屏幕的黄金分割比例（1/φ ≈ 61.8%），
+        保持画布宽高比，在屏幕上居中"""
+        phi = 1.618033988749895
+        try:
+            sizes = pygame.display.get_desktop_sizes()
+        except Exception:
+            sizes = []
+        dw, dh = sizes[0] if sizes else (1920, 1080)
+        h = int(dh / phi)
+        w = int(h * CANVAS_WIDTH / CANVAS_HEIGHT)
+        max_w = int(dw / phi)
+        if w > max_w:
+            w = max_w
+            h = int(w * CANVAS_HEIGHT / CANVAS_WIDTH)
+        x = (dw - w) // 2
+        y = (dh - h) // 2
+        return w, h, x, y
+
+    def _poll_window_size(self):
+        """轮询窗口实际尺寸：WSLg/Wayland 下合成器可能异步调整窗口，
+        最大化生效时机晚于首帧渲染，靠事件不可靠，这里每帧对齐视口。"""
+        if self.dual_view is not None:
+            return  # 双窗口各自在 present 里同步尺寸
+        try:
+            size = pygame.display.get_surface().get_size()
+        except Exception:
+            return
+        if size != getattr(self, "_last_win_size", None):
+            self._last_win_size = size
+            self.screen = pygame.display.get_surface()
+            self._update_viewports()
+            self._scale_dirty = True
 
     def _maximize_main_window(self):
         """把 pygame 主窗口最大化（不可缩放）；失败时静默退回普通窗口"""
@@ -1613,7 +1658,17 @@ class ChineseChessGame:
             self.robot_side = self._robot_home_side
             if self.current_turn == self.robot_side and not self.is_paused and not self.game_over:
                 self._schedule_robot()
+        self._sync_display_for_robot()
         self._state_dirty = True
+
+    def _sync_display_for_robot(self):
+        """人机对弈 -> 单窗口单棋盘；双人对弈 -> 恢复双棋盘/双窗口"""
+        want_dual = DUAL_SCREEN and self.robot_side is None
+        if want_dual == self.dual_mode:
+            return
+        self.dual_mode = want_dual
+        self.two_window = want_dual and TWO_WINDOW and self._display_count >= 2
+        self.init_display()
 
     def _maybe_schedule_robot(self):
         """轮到机器人且对局进行中时，安排它思考（带一点延迟，让玩家看清自己刚走的棋）"""
@@ -1911,6 +1966,7 @@ class ChineseChessGame:
         while self.running:
             self.handle_events()
             self._run_robot()
+            self._poll_window_size()
             if self._state_dirty or self._scale_dirty or self._repaint_boost > 0:
                 self.update_display()
                 self._state_dirty = False
