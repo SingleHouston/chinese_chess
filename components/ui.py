@@ -507,6 +507,14 @@ class UI:
         pygame.draw.line(screen, color, (cx - size, cy + size),
                          (cx + size, cy - size), 3)
 
+    def _mini_check_badge(self, screen, center):
+        """绿色对勾徽章（获胜方）"""
+        cx, cy = int(center[0]), int(center[1])
+        pygame.draw.circle(screen, PIECE_FACE, (cx, cy), 8)
+        pygame.draw.circle(screen, LEGAL_DOT_COLOR, (cx, cy), 8, 1)
+        pygame.draw.lines(screen, LEGAL_DOT_COLOR, False,
+                          [(cx - 4, cy), (cx - 1, cy + 4), (cx + 5, cy - 4)], 2)
+
     def _draw_piece_rule_cell(self, screen, rect, ptype):
         """单个棋子的走法图示"""
         label = PIECE_LABELS[RED_SIDE][ptype]
@@ -562,28 +570,33 @@ class UI:
             pygame.draw.circle(screen, CAPTURE_RING_COLOR, target, 16, 2)
             self._mini_piece(screen, origin, label, RED)
 
-        elif ptype == SOLDIER:  # 兵：过河前直行，过河后可横走（图示已过河三方向）
-            pt, s = self._mini_lattice(screen, rect, 3, 3)
-            # 兵线下方画一条河，表示已过河
-            river_y = pt(0, 1)[1] + s / 2
+        elif ptype == SOLDIER:  # 兵：河下未过河只能直行一步；过河后可横走
+            pt, s = self._mini_lattice(screen, rect, 3, 5)
+            # 中间的蓝色水带=楚河（上方兵已过河，下方兵未过河）
+            river_y = (pt(0, 2)[1] + pt(0, 3)[1]) / 2
             left, right = pt(0, 0)[0] - 6, pt(2, 0)[0] + 6
             band = pygame.Rect(int(left), int(river_y - 4),
                                int(right - left), 8)
             pygame.draw.rect(screen, (120, 170, 215), band, border_radius=3)
             pygame.draw.rect(screen, WOOD_LINE, band, width=1, border_radius=3)
+            # 已过河的兵：前进 + 左右横走
             for c, r in ((1, 0), (0, 1), (2, 1)):
                 self._mini_dot(screen, pt(c, r))
             self._mini_piece(screen, pt(1, 1), label, RED)
+            # 未过河的兵：只能向前一步
+            self._mini_dot(screen, pt(1, 2))
+            self._mini_piece(screen, pt(1, 3), label, RED)
 
     def _draw_win_rules_cell(self, screen, rect):
-        """胜负规则图示：上=擒将获胜；下=白脸将禁止"""
+        """胜负规则图示：上=擒将者胜（绿勾胜/红叉负）；下=白脸将禁止"""
         y1 = rect.top + int(rect.height * 0.28)
         y2 = rect.top + int(rect.height * 0.74)
         xl, xr = rect.centerx - 42, rect.centerx + 42
-        # 上：红帅吃黑将 → 胜
+        # 上：帅擒将 → 帅胜（绿勾徽章）/ 将亡（红叉）
         self._mini_arrow(screen, (xl + 16, y1), (xr - 16, y1),
                          color=CAPTURE_RING_COLOR)
         self._mini_piece(screen, (xl, y1), PIECE_LABELS[RED_SIDE][KING], RED)
+        self._mini_check_badge(screen, (xl + 14, y1 - 14))
         self._mini_piece(screen, (xr, y1), PIECE_LABELS[BLACK_SIDE][KING], BLACK)
         self._mini_cross(screen, (xr, y1), size=15)
         # 下：两将照面（白脸将）→ 禁止
