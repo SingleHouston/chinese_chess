@@ -23,6 +23,7 @@ TEXTS = {
         "check": "将军!",
         "panel": "对局面板",
         "rules": "规则",
+        "win_rules": "胜负",
         "score": "比分",
         "begin": "游戏开始",
         "pause": "游戏暂停",
@@ -52,6 +53,7 @@ TEXTS = {
         "check": "CHECK!",
         "panel": "PANEL",
         "rules": "Rules",
+        "win_rules": "Win",
         "score": "Score",
         "begin": "GAME BEGIN",
         "pause": "GAME PAUSE",
@@ -420,7 +422,8 @@ class UI:
     # ---------- 左侧规则面板（纯图示，无文字描述） ----------
 
     def draw_rules_pane(self, screen):
-        """左侧规则面板：用迷你棋盘图示每个棋子的走法与胜负规则"""
+        """左侧规则面板：2×4 迷你棋盘图示各棋子走法（兵分过河/未过河两格），
+        底部独立区域图示胜负规则"""
         w = self.left_panel_w
         pygame.draw.rect(screen, BORDER_COLOR, rect=(0, 0, w, self.height), width=1)
         header = self.status_font.render(self.tr("rules"), True, SCORE_COLOR)
@@ -428,18 +431,28 @@ class UI:
 
         top = self.instruct_pos[1]
         bottom = self.height - self.block_size // 2
+        win_h = 118                      # 底部胜负规则区高度
+        piece_bottom = bottom - win_h
         cols, rows = 2, 4
         cell_w = (w - 16) / cols
-        cell_h = (bottom - top) / rows
-        order = [KING, ADVISOR, ELEPHANT, HORSE, ROOK, CANNON, SOLDIER, None]
-        for i, ptype in enumerate(order):
+        cell_h = (piece_bottom - top) / rows
+        order = [KING, ADVISOR, ELEPHANT, HORSE, ROOK, CANNON,
+                 (SOLDIER, False), (SOLDIER, True)]  # 兵：未过河 / 已过河
+        for i, item in enumerate(order):
             c, r = i % cols, i // cols
             rect = pygame.Rect(int(8 + c * cell_w), int(top + r * cell_h),
                                int(cell_w), int(cell_h))
-            if ptype is None:
-                self._draw_win_rules_cell(screen, rect)
+            if isinstance(item, tuple):
+                self._draw_soldier_rule_cell(screen, rect, crossed=item[1])
             else:
-                self._draw_piece_rule_cell(screen, rect, ptype)
+                self._draw_piece_rule_cell(screen, rect, item)
+
+        # 底部独立胜负规则区（带边框与小标题）
+        box = pygame.Rect(8, int(piece_bottom + 10), w - 16, int(win_h - 14))
+        pygame.draw.rect(screen, WOOD_DARK, box, width=1, border_radius=6)
+        win_header = self.instruct_font.render(self.tr("win_rules"), True, SCORE_COLOR)
+        screen.blit(win_header, win_header.get_rect(midtop=(box.centerx, box.top + 6)))
+        self._draw_win_rules_cell(screen, box)
 
     def _mini_lattice(self, screen, rect, cols, rows, palace=False):
         """在矩形内绘制 cols×rows 路交叉点阵，返回取点函数 pt(col, row)"""
@@ -570,43 +583,46 @@ class UI:
             pygame.draw.circle(screen, CAPTURE_RING_COLOR, target, 16, 2)
             self._mini_piece(screen, origin, label, RED)
 
-        elif ptype == SOLDIER:  # 兵：河下未过河只能直行一步；过河后可横走
-            pt, s = self._mini_lattice(screen, rect, 3, 5)
-            # 中间的蓝色水带=楚河（上方兵已过河，下方兵未过河）
-            river_y = (pt(0, 2)[1] + pt(0, 3)[1]) / 2
-            left, right = pt(0, 0)[0] - 6, pt(2, 0)[0] + 6
-            band = pygame.Rect(int(left), int(river_y - 4),
-                               int(right - left), 8)
-            pygame.draw.rect(screen, (120, 170, 215), band, border_radius=3)
-            pygame.draw.rect(screen, WOOD_LINE, band, width=1, border_radius=3)
-            # 已过河的兵：前进 + 左右横走
-            for c, r in ((1, 0), (0, 1), (2, 1)):
-                self._mini_dot(screen, pt(c, r))
-            self._mini_piece(screen, pt(1, 1), label, RED)
-            # 未过河的兵：只能向前一步
-            self._mini_dot(screen, pt(1, 2))
-            self._mini_piece(screen, pt(1, 3), label, RED)
+    def _draw_soldier_rule_cell(self, screen, rect, crossed):
+        """兵的走法：crossed=已过河（可前可横）；否则未过河（仅向前一步）"""
+        label = PIECE_LABELS[RED_SIDE][SOLDIER]
+        pt, s = self._mini_lattice(screen, rect, 3, 3)
+        left, right = pt(0, 0)[0] - 6, pt(2, 0)[0] + 6
+        if crossed:
+            # 河在身后（下方）：已过河，前进 + 左右横走
+            river_y = (pt(0, 1)[1] + pt(0, 2)[1]) / 2
+            dots, soldier = ((1, 0), (0, 1), (2, 1)), (1, 1)
+        else:
+            # 河在前方（上方）：未过河，只能向前一步
+            river_y = (pt(0, 0)[1] + pt(0, 1)[1]) / 2
+            dots, soldier = ((1, 1),), (1, 2)
+        band = pygame.Rect(int(left), int(river_y - 4), int(right - left), 8)
+        pygame.draw.rect(screen, (120, 170, 215), band, border_radius=3)
+        pygame.draw.rect(screen, WOOD_LINE, band, width=1, border_radius=3)
+        for c, r in dots:
+            self._mini_dot(screen, pt(c, r))
+        self._mini_piece(screen, pt(*soldier), label, RED)
 
-    def _draw_win_rules_cell(self, screen, rect):
-        """胜负规则图示：上=擒将者胜（绿勾胜/红叉负）；下=白脸将禁止"""
-        y1 = rect.top + int(rect.height * 0.28)
-        y2 = rect.top + int(rect.height * 0.74)
-        xl, xr = rect.centerx - 42, rect.centerx + 42
-        # 上：帅擒将 → 帅胜（绿勾徽章）/ 将亡（红叉）
-        self._mini_arrow(screen, (xl + 16, y1), (xr - 16, y1),
+    def _draw_win_rules_cell(self, screen, box):
+        """胜负规则图示（独立区域内左右两幕）：左=擒将者胜；右=白脸将禁止"""
+        yc = box.top + int(box.height * 0.62)
+        # 左：帅擒将 → 帅胜（绿勾徽章）/ 将亡（红叉）
+        cx1 = box.centerx - 76
+        self._mini_arrow(screen, (cx1 - 22, yc), (cx1 + 22, yc),
                          color=CAPTURE_RING_COLOR)
-        self._mini_piece(screen, (xl, y1), PIECE_LABELS[RED_SIDE][KING], RED)
-        self._mini_check_badge(screen, (xl + 14, y1 - 14))
-        self._mini_piece(screen, (xr, y1), PIECE_LABELS[BLACK_SIDE][KING], BLACK)
-        self._mini_cross(screen, (xr, y1), size=15)
-        # 下：两将照面（白脸将）→ 禁止
-        self._mini_piece(screen, (xl, y2), PIECE_LABELS[RED_SIDE][KING], RED)
-        self._mini_piece(screen, (xr, y2), PIECE_LABELS[BLACK_SIDE][KING], BLACK)
-        x_dash = xl + 18
-        while x_dash < xr - 18:
-            pygame.draw.line(screen, GRAY, (x_dash, y2), (x_dash + 6, y2), 2)
+        self._mini_piece(screen, (cx1 - 38, yc), PIECE_LABELS[RED_SIDE][KING], RED)
+        self._mini_check_badge(screen, (cx1 - 38 + 14, yc - 14))
+        self._mini_piece(screen, (cx1 + 38, yc), PIECE_LABELS[BLACK_SIDE][KING], BLACK)
+        self._mini_cross(screen, (cx1 + 38, yc), size=15)
+        # 右：两将照面（白脸将）→ 禁止
+        cx2 = box.centerx + 76
+        self._mini_piece(screen, (cx2 - 38, yc), PIECE_LABELS[RED_SIDE][KING], RED)
+        self._mini_piece(screen, (cx2 + 38, yc), PIECE_LABELS[BLACK_SIDE][KING], BLACK)
+        x_dash = cx2 - 38 + 18
+        while x_dash < cx2 + 38 - 18:
+            pygame.draw.line(screen, GRAY, (x_dash, yc), (x_dash + 6, yc), 2)
             x_dash += 12
-        self._mini_cross(screen, ((xl + xr) // 2, y2), size=8)
+        self._mini_cross(screen, (cx2, yc), size=8)
 
     def draw_score(self, screen, red_score, black_score):
         """在棋盘下方绘制双方吃子得分"""
