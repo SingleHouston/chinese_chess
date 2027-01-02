@@ -13,12 +13,12 @@ WOOD_MOVE_SAMPLES = ("wood_move.wav", "wood_move_2.wav", "wood_move_3.wav")  # �
 # 素材：Pixabay 参考音效对应的 Freesound 原版/同款（CC 协议，预览 HQ mp3）
 CAPTURE_SAMPLES = {
     "C": "capture_cannon.wav",    # 炮 - 炮火轰鸣（原爆炸声）
-    "R": "capture_rook.mp3",      # 车 - Car Crash with Glass (magnuswaker)，战车冲撞碎裂
+    "R": "capture_rook.mp3",      # 车 - 用户提供 rook.mp3
     "H": "capture_horse.mp3",     # 马 - 骏马嘶鸣 dragon-studio horse neigh (2.5s)
-    "E": "capture_elephant.mp3",  # 象 - Elephant Trumpets Growls (D.jones)
-    "A": "capture_advisor.wav",   # 士 - 鸣笛箭（尖锐哨声划空+箭矢命中，混合 2.0s）
-    "S": "capture_soldier.mp3",   # 兵 - 全军冲锋喊杀 battle_army_assault（三国游戏原声 2.5s）
-    "K": "capture_king.wav",      # 将/帅 - 武器撞击金属盾牌 Sword hitting a shield（裁剪 2.0s）
+    "E": "capture_elephant.mp3",  # 象 - 用户提供 elephent.mp3
+    "A": "capture_advisor.mp3",   # 士 - 用户提供 advisor.mp3
+    "S": "capture_soldier.mp3",   # 兵 - 用户提供 soldier.mp3
+    "K": "capture_king.mp3",      # 将/帅 - 用户提供 king.mp3
 }
 CHECK_SAMPLE = "check_jiang.wav"        # 将军 - 单字"将！"齐喝+战鼓+混响（1.3s）
 VICTORY_SAMPLE = "victory_horn.mp3"     # 胜利 - 战争号角 (adharca war horn)
