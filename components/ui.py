@@ -210,8 +210,12 @@ class UI:
 
         self.history_area_pos = (self.play_width + block_size // 2,
                                  btn_y + block_size + 6)
+        # 底部留出一条致谢链接的空间
         self.history_area_size = (self.sidebar_width - block_size,
-                                  height - self.history_area_pos[1] - block_size // 2)
+                                  height - self.history_area_pos[1] - block_size)
+        self.credit_rect = pygame.Rect(
+            self.history_area_pos[0], height - block_size + 4,
+            self.sidebar_width - block_size, block_size - 8)
 
         hx, hy = self.history_area_pos
         hw, hh = self.history_area_size
@@ -963,6 +967,27 @@ class UI:
 
         game_img = game_start_img if is_paused else game_pause_img
         screen.blit(game_img, self.game_start_btn_rect)
+
+    # Pixabay 音效致谢（点击跳转到对应站点）
+    CREDIT_URLS = {
+        "zh": "https://pixabay.com/zh/sound-effects",
+        "en": "https://pixabay.com/service/about/",
+    }
+
+    def credit_url(self):
+        return self.CREDIT_URLS.get(self.lang, self.CREDIT_URLS["en"])
+
+    def draw_credit(self, screen):
+        """面板最下方：Pixabay 音效致谢链接（可点击）"""
+        text = ("音效支持: pixabay.com/zh/sound-effects" if self.lang == "zh"
+                else "SFX by: pixabay.com/service/about/")
+        color = (110, 165, 230)
+        img = get_font(13).render(text, True, color)
+        rect = img.get_rect(midleft=(self.credit_rect.x + 2,
+                                     self.credit_rect.centery))
+        screen.blit(img, rect)
+        pygame.draw.line(screen, color,
+                         (rect.left, rect.bottom + 1), (rect.right, rect.bottom + 1), 1)
 
     def draw_hint_button(self, screen, hints_on):
         """初级提示开关按钮（棋子样式"示"字；开=亮蓝，关=灰）"""

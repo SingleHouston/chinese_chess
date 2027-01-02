@@ -1485,6 +1485,12 @@ class ChineseChessGame:
         if perspective is not None:
             self.ui.set_perspective(perspective)
 
+        # Pixabay 音效致谢链接：点击在浏览器打开（暂停时也可用）
+        if self.ui.credit_rect.collidepoint(pos):
+            import webbrowser
+            webbrowser.open(self.ui.credit_url())
+            return
+
         if self.ui.hint_btn_rect.collidepoint(pos):
             self.hints_on = not self.hints_on
             self._state_dirty = True
@@ -2025,6 +2031,7 @@ class ChineseChessGame:
         )
         self.ui.draw_hint_button(surface, self.hints_on)
         self.ui.draw_lang_button(surface)
+        self.ui.draw_credit(surface)
 
     def update_display(self):
         """更新游戏显示；内容重画只在 _state_dirty 时做，缩放输出按需做"""
