@@ -188,7 +188,8 @@ class UI:
         self.header_pos = (self.play_width + block_size // 2, int(block_size * 0.8))
         self.instruct_pos = (self.play_width + block_size // 2, int(block_size * 2.1))
         # 操作说明行距收紧，面板整体上移，把空间留给棋谱
-        self.instruct_row_h = 36
+        # （行距 36->32，下方按钮/吃子/棋谱整体上移约一格）
+        self.instruct_row_h = 32
         self.undo_visible = True  # 悔棋相关显示（计数/U键）仅人人对弈展示
         self.instruct_size = (self.sidebar_width - block_size,
                               len(INSTRUCTIONS) * self.instruct_row_h)
@@ -208,7 +209,7 @@ class UI:
         )
 
         self.history_area_pos = (self.play_width + block_size // 2,
-                                 btn_y + block_size + 10)
+                                 btn_y + block_size + 6)
         self.history_area_size = (self.sidebar_width - block_size,
                                   height - self.history_area_pos[1] - block_size // 2)
 
