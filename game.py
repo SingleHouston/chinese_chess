@@ -1864,6 +1864,22 @@ class ChineseChessGame:
         level_name = self.ui.tr(f"level_{self.robot_level}")
         return f"{self.ui.tr('robot_on')} {side_name}·{level_name}"
 
+    def _draw_easy_hints(self, surface):
+        """人机对弈·初级：标出己方所有可走空位（红X）与所有可吃敌子（红圈）"""
+        if self.robot_side is None or self.robot_level != "easy":
+            return
+        if self.game_over or self.is_paused or self.current_turn == self.robot_side:
+            return
+        human = self.board.opponent(self.robot_side)
+        empty_targets, capture_targets = set(), set()
+        for piece in self.board.all_pieces(human):
+            for col, row in self.board.get_legal_moves(piece):
+                if self.board.get_piece(col, row) is None:
+                    empty_targets.add((col, row))
+                else:
+                    capture_targets.add((col, row))
+        self.ui.draw_easy_hints(surface, empty_targets, capture_targets)
+
     def _draw_robot_status(self, surface):
         """棋盘上方只在机器人思考时显示提示（等级信息常驻侧边栏，不再占用这里）"""
         if self.robot_side is None or self.game_over:
@@ -1898,6 +1914,7 @@ class ChineseChessGame:
                        selected=(piece is self.selected_piece))
 
         self.ui.draw_legal_moves(surface, self.board, self.legal_moves)
+        self._draw_easy_hints(surface)
         undo_info = ((UNDO_LIMIT - self.undo_used, UNDO_LIMIT)
                      if self.robot_side is None else None)
         self.ui.draw_turn_indicator(
