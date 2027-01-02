@@ -194,6 +194,9 @@ class UI:
                               len(INSTRUCTIONS) * self.instruct_row_h)
 
         btn_y = self.instruct_pos[1] + self.instruct_size[1]
+        self.hint_btn_rect = pygame.Rect(
+            width - int(block_size * 6), btn_y, block_size, block_size
+        )
         self.lang_btn_rect = pygame.Rect(
             width - int(block_size * 4.5), btn_y, block_size, block_size
         )
@@ -960,6 +963,19 @@ class UI:
 
         game_img = game_start_img if is_paused else game_pause_img
         screen.blit(game_img, self.game_start_btn_rect)
+
+    def draw_hint_button(self, screen, hints_on):
+        """初级提示开关按钮（棋子样式"示"字；开=亮蓝，关=灰）"""
+        rect = self.hint_btn_rect
+        cx, cy = rect.center
+        radius = rect.width // 2 - 2
+        color = self.THREAT_X_COLOR if hints_on else GRAY
+        pygame.draw.circle(screen, PIECE_SHADOW, (cx + 1, cy + 2), radius)
+        pygame.draw.circle(screen, PIECE_EDGE, (cx, cy), radius)
+        pygame.draw.circle(screen, PIECE_FACE, (cx, cy), radius - 2)
+        pygame.draw.circle(screen, color, (cx, cy), radius - 5, 2)
+        img = get_font(24, bold=True).render("示", True, color)
+        screen.blit(img, img.get_rect(center=(cx, cy - 1)))
 
     def draw_lang_button(self, screen):
         """绘制中/英文切换按钮：做成一枚象棋棋子，显示当前语言，点击切换"""

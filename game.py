@@ -1025,6 +1025,8 @@ class ChineseChessGame:
         self.robot_side = self._start_robot_side
         self._undo_visible = self.robot_side is None
         self.robot_level = ROBOT_DIFFICULTY
+        # 初级提示开关：人机·初级默认开，其他模式默认关（C 键或"示"按钮切换）
+        self.hints_on = self.robot_side is not None and self.robot_level == "easy"
         self._robot_home_side = ROBOT_SIDE if ROBOT_SIDE in (RED_SIDE, BLACK_SIDE) else BLACK_SIDE
         self.ai = ChessAI(level=self.robot_level)
         self._robot_pending = False   # 是否轮到机器人且等待其思考
@@ -1481,6 +1483,11 @@ class ChineseChessGame:
         if perspective is not None:
             self.ui.set_perspective(perspective)
 
+        if self.ui.hint_btn_rect.collidepoint(pos):
+            self.hints_on = not self.hints_on
+            self._state_dirty = True
+            return
+
         if self.ui.lang_btn_rect.collidepoint(pos):
             self.ui.toggle_lang()
             return
@@ -1559,6 +1566,12 @@ class ChineseChessGame:
                       pygame.K_2: "medium", pygame.K_3: "hard"}
         if key in _mode_keys:
             self._set_robot(_mode_keys[key])
+            return
+
+        if key == pygame.K_c:
+            # 初级提示开关（危险落点/威胁棋子标记）
+            self.hints_on = not self.hints_on
+            self._state_dirty = True
             return
 
         if key == pygame.K_d:
@@ -1686,6 +1699,8 @@ class ChineseChessGame:
             if self.current_turn == self.robot_side and not self.is_paused and not self.game_over:
                 self._schedule_robot()
         self._undo_visible = self.robot_side is None
+        # 模式默认值：初级开提示，其他模式关提示（玩家可再手动切换）
+        self.hints_on = (level == "easy")
         self._sync_display_for_robot()
         self._state_dirty = True
 
@@ -1876,29 +1891,32 @@ class ChineseChessGame:
         return f"{self.ui.tr('robot_on')} {side_name}·{level_name}"
 
     def _draw_easy_hints(self, surface):
-        """人机对弈·初级辅助：
+        """初级提示（C 键/"示"按钮开关，人机·初级默认开）：
         1) 选中棋子后，落子即会被杀的落点标红 X
-        2) 己方所有正被敌方攻击的棋子标红圈（AI 落子后的威胁提示）"""
-        if self.robot_side is None or self.robot_level != "easy":
+        2) 当前方所有正被敌方攻击的棋子标蓝圈 + 攻击方虚线箭头"""
+        if not self.hints_on:
             return
-        if self.game_over or self.is_paused or self.current_turn == self.robot_side:
+        if self.game_over or self.is_paused:
             return
-        human = self.board.opponent(self.robot_side)
-        # 2) 正被 AI 攻击的己方棋子 → 蓝圈 + 攻击方虚线箭头
+        if self.robot_side is not None and self.current_turn == self.robot_side:
+            return  # 机器人走子时隐藏
+        side = self.current_turn
+        enemy = self.board.opponent(side)
+        # 2) 正被敌方攻击的当前方棋子 → 蓝圈 + 攻击方虚线箭头
         threatened = set()
         threat_arrows = []
-        for p in self.board.all_pieces(human):
-            for attacker in self.board.attackers_of(p.col, p.row, self.robot_side):
+        for p in self.board.all_pieces(side):
+            for attacker in self.board.attackers_of(p.col, p.row, enemy):
                 threatened.add((p.col, p.row))
                 threat_arrows.append(((attacker.col, attacker.row), (p.col, p.row)))
         # 1) 选中棋子的危险落点（落子后被攻击）→ 红 X
         danger = set()
         sel = self.selected_piece
-        if sel is not None and sel.color == human:
+        if sel is not None and sel.color == side:
             for col, row in self.board.get_legal_moves(sel):
                 record = self.board.make_move(sel, col, row)
                 if record is not None:
-                    if self.board.is_square_attacked(col, row, self.robot_side):
+                    if self.board.is_square_attacked(col, row, enemy):
                         danger.add((col, row))
                     self.board.undo()
         self.ui.draw_easy_hints(surface, danger, threatened, threat_arrows)
@@ -1984,6 +2002,7 @@ class ChineseChessGame:
             self.resources.sound_on_img, self.resources.sound_off_img,
             self.resources.game_start_img, self.resources.game_pause_img
         )
+        self.ui.draw_hint_button(surface, self.hints_on)
         self.ui.draw_lang_button(surface)
 
     def update_display(self):

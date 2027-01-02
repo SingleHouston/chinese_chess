@@ -117,6 +117,7 @@ INSTRUCTIONS = [
     ("B", "视角对调", "Swap Views"),
     ("A", "人机/难度", "AI/Level"),
     ("0-3", "人人/初/中/高", "Mode: PvP/E/M/H"),
+    ("C", "提示开关", "Hints"),
     ("D", "双棋盘切换", "Dual View"),
     ("T", "双窗口切换", "Two Windows"),
     ("ESC", "退出", "Quit"),
