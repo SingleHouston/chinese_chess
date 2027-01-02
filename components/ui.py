@@ -376,16 +376,16 @@ class UI:
             else:
                 pygame.draw.circle(screen, CAPTURE_RING_COLOR, (cx, cy), PIECE_RADIUS + 3, 3)
 
-    def draw_easy_hints(self, screen, empty_targets, capture_targets):
-        """人机·初级辅助：己方所有可走空位画红 X，所有可吃敌字画红圈"""
-        for col, row in empty_targets:
+    def draw_easy_hints(self, screen, danger_squares, threatened_pieces):
+        """人机·初级辅助：危险落点（落子即死）画红 X，被攻击的己方棋子画红圈"""
+        for col, row in danger_squares:
             cx, cy = self.board_to_pixel(col, row)
             s = 10
             pygame.draw.line(screen, CAPTURE_RING_COLOR,
                              (cx - s, cy - s), (cx + s, cy + s), 3)
             pygame.draw.line(screen, CAPTURE_RING_COLOR,
                              (cx - s, cy + s), (cx + s, cy - s), 3)
-        for col, row in capture_targets:
+        for col, row in threatened_pieces:
             cx, cy = self.board_to_pixel(col, row)
             pygame.draw.circle(screen, CAPTURE_RING_COLOR,
                                (cx, cy), PIECE_RADIUS + 3, 3)

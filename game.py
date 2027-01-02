@@ -1865,20 +1865,28 @@ class ChineseChessGame:
         return f"{self.ui.tr('robot_on')} {side_name}·{level_name}"
 
     def _draw_easy_hints(self, surface):
-        """人机对弈·初级：标出己方所有可走空位（红X）与所有可吃敌子（红圈）"""
+        """人机对弈·初级辅助：
+        1) 选中棋子后，落子即会被杀的落点标红 X
+        2) 己方所有正被敌方攻击的棋子标红圈（AI 落子后的威胁提示）"""
         if self.robot_side is None or self.robot_level != "easy":
             return
         if self.game_over or self.is_paused or self.current_turn == self.robot_side:
             return
         human = self.board.opponent(self.robot_side)
-        empty_targets, capture_targets = set(), set()
-        for piece in self.board.all_pieces(human):
-            for col, row in self.board.get_legal_moves(piece):
-                if self.board.get_piece(col, row) is None:
-                    empty_targets.add((col, row))
-                else:
-                    capture_targets.add((col, row))
-        self.ui.draw_easy_hints(surface, empty_targets, capture_targets)
+        # 2) 正被 AI 攻击的己方棋子 → 红圈
+        threatened = {(p.col, p.row) for p in self.board.all_pieces(human)
+                      if self.board.is_square_attacked(p.col, p.row, self.robot_side)}
+        # 1) 选中棋子的危险落点（落子后被攻击）→ 红 X
+        danger = set()
+        sel = self.selected_piece
+        if sel is not None and sel.color == human:
+            for col, row in self.board.get_legal_moves(sel):
+                record = self.board.make_move(sel, col, row)
+                if record is not None:
+                    if self.board.is_square_attacked(col, row, self.robot_side):
+                        danger.add((col, row))
+                    self.board.undo()
+        self.ui.draw_easy_hints(surface, danger, threatened)
 
     def _draw_robot_status(self, surface):
         """棋盘上方只在机器人思考时显示提示（等级信息常驻侧边栏，不再占用这里）"""
