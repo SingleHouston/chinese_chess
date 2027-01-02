@@ -1212,38 +1212,37 @@ class ChineseChessGame:
             self._scale_dirty = True
 
     def _maximize_main_window(self):
-        """把 pygame 主窗口最大化（不可缩放）；失败时静默退回普通窗口"""
+        """把 pygame 主窗口贴满主屏工作区（最大化效果，但保留标题栏的最小化/关闭按钮）。
+
+        注意必须用 Win32 SetWindowPos 定位整个窗口（标题栏落在工作区内）；
+        不能用 SDL_SetWindowPosition——它定位的是客户区，会把标题栏顶出屏幕。
+        也不预先 set_mode 到工作区大小，避免窗口变成无标题栏的伪全屏。
+        """
+        if sys.platform == "win32":
+            try:
+                x, y, w, h = self._primary_display_work_area()
+                # 先按工作区重建显示表面（SDL 固定尺寸窗口不接受外部放大）
+                self.screen = pygame.display.set_mode((w, h), 0)
+                hwnd = pygame.display.get_wm_info().get("window")
+                if hwnd:
+                    ctypes.windll.user32.SetWindowPos(
+                        wintypes.HWND(hwnd), None, x, y, w, h, 0x0040)
+                    for _ in range(6):
+                        pygame.event.pump()
+                        pygame.time.delay(30)
+                    return
+            except Exception:
+                pass
+        # 非 Windows 或 Win32 失败：退回 SDL 最大化
         try:
             sdl = _SdlRuntime()
-            handle = None
             for candidate in range(1, 8):
                 handle = sdl.SDL_GetWindowFromID(candidate)
                 if handle:
-                    break
-            if not handle:
-                return
-            dv = DualView.__new__(DualView)  # 只借用 _display_usable_bounds
-            dv.sdl = sdl
-            work = dv._display_usable_bounds(handle)
-            if work is not None:
-                x, y, w, h = work
-                # 先重建显示表面到工作区大小，再挪到工作区原点
-                self.screen = pygame.display.set_mode((w, h), 0)
-                sdl.SDL_SetWindowPosition(handle, x, y)
-            else:
-                sdl.SDL_MaximizeWindow(handle)
-            if sys.platform == "win32":
-                try:
-                    hwnd = pygame.display.get_wm_info().get("window")
-                    if hwnd:
-                        ctypes.windll.user32.ShowWindow(wintypes.HWND(hwnd), 3)
-                except Exception:
-                    pass
-            for _ in range(6):
-                pygame.event.pump()
-                pygame.time.delay(30)
-        except Exception as exc:
-            print(f"窗口最大化失败: {exc}")
+                    sdl.SDL_MaximizeWindow(handle)
+                    return
+        except Exception:
+            pass
 
     def _teardown_windows(self):
         if getattr(self, "dual_view", None) is not None:
