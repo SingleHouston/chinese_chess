@@ -387,7 +387,7 @@ class UI:
                              (cx - s, cy + s), (cx + s, cy - s), 3)
         for col, row in threatened_pieces:
             cx, cy = self.board_to_pixel(col, row)
-            pygame.draw.circle(screen, CAPTURE_RING_COLOR,
+            pygame.draw.circle(screen, BLACK,
                                (cx, cy), PIECE_RADIUS + 3, 3)
 
     def draw_turn_indicator(self, screen, current_turn, in_check, undo_info=None):
