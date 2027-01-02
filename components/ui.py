@@ -376,8 +376,23 @@ class UI:
             else:
                 pygame.draw.circle(screen, CAPTURE_RING_COLOR, (cx, cy), PIECE_RADIUS + 3, 3)
 
+    # 初级辅助·被威胁棋子标记色：亮蓝（与红/黑棋子、木色棋盘反差最大）
+    THREAT_X_COLOR = (30, 95, 245)
+
+    def _brush_stroke(self, screen, p1, p2, color, max_w=9):
+        """毛笔风格笔画：沿线逐点铺圆，宽度按 sin 曲线两端尖、中间饱满"""
+        x1, y1 = p1
+        x2, y2 = p2
+        steps = max(1, int(math.hypot(x2 - x1, y2 - y1) / 2))
+        for i in range(steps + 1):
+            t = i / steps
+            w = max_w * (math.sin(math.pi * t) ** 0.6) + 0.4
+            x = x1 + (x2 - x1) * t
+            y = y1 + (y2 - y1) * t
+            pygame.draw.circle(screen, color, (int(x), int(y)), max(1, int(w)))
+
     def draw_easy_hints(self, screen, danger_squares, threatened_pieces):
-        """人机·初级辅助：危险落点（落子即死）画红 X，被攻击的己方棋子画黑 X"""
+        """人机·初级辅助：危险落点（落子即死）画红 X，被攻击的己方棋子画蓝色毛笔大叉"""
         for col, row in danger_squares:
             cx, cy = self.board_to_pixel(col, row)
             s = 10
@@ -388,8 +403,11 @@ class UI:
         for col, row in threatened_pieces:
             cx, cy = self.board_to_pixel(col, row)
             s = PIECE_RADIUS - 2
-            pygame.draw.line(screen, BLACK, (cx - s, cy - s), (cx + s, cy + s), 3)
-            pygame.draw.line(screen, BLACK, (cx - s, cy + s), (cx + s, cy - s), 3)
+            # 5 倍粗毛笔大叉（最粗处约 18px）
+            self._brush_stroke(screen, (cx - s, cy - s), (cx + s, cy + s),
+                               self.THREAT_X_COLOR)
+            self._brush_stroke(screen, (cx - s, cy + s), (cx + s, cy - s),
+                               self.THREAT_X_COLOR)
 
     def draw_turn_indicator(self, screen, current_turn, in_check, undo_info=None):
         board_bottom = BOARD_TOP + (BOARD_ROWS - 1) * CELL_SIZE + FRAME_PADDING
