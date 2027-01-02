@@ -377,7 +377,7 @@ class UI:
                 pygame.draw.circle(screen, CAPTURE_RING_COLOR, (cx, cy), PIECE_RADIUS + 3, 3)
 
     def draw_easy_hints(self, screen, danger_squares, threatened_pieces):
-        """人机·初级辅助：危险落点（落子即死）画红 X，被攻击的己方棋子画红圈"""
+        """人机·初级辅助：危险落点（落子即死）画红 X，被攻击的己方棋子画黑 X"""
         for col, row in danger_squares:
             cx, cy = self.board_to_pixel(col, row)
             s = 10
@@ -387,8 +387,9 @@ class UI:
                              (cx - s, cy + s), (cx + s, cy - s), 3)
         for col, row in threatened_pieces:
             cx, cy = self.board_to_pixel(col, row)
-            pygame.draw.circle(screen, BLACK,
-                               (cx, cy), PIECE_RADIUS + 3, 3)
+            s = PIECE_RADIUS - 2
+            pygame.draw.line(screen, BLACK, (cx - s, cy - s), (cx + s, cy + s), 3)
+            pygame.draw.line(screen, BLACK, (cx - s, cy + s), (cx + s, cy - s), 3)
 
     def draw_turn_indicator(self, screen, current_turn, in_check, undo_info=None):
         board_bottom = BOARD_TOP + (BOARD_ROWS - 1) * CELL_SIZE + FRAME_PADDING
