@@ -755,13 +755,16 @@ class DualView:
                 if work is not None:
                     x, y, w, h = work
                     if use_win32:
-                        # Win32 物理坐标定位，多屏不同 DPI 也准确
+                        # Win32 物理坐标定位，多屏不同 DPI 也准确。
+                        # 注意：混合 DPI 多屏下 ShowWindow(SW_MAXIMIZE) 会把
+                        # 副屏窗口甩到屏幕外（Windows 虚拟化缺陷），
+                        # 所以这里只用 SetWindowPos 贴满工作区实现最大化效果。
                         ctypes.windll.user32.SetWindowPos(
                             wintypes.HWND(view.hwnd), None, x, y, w, h, 0x0040)
                     else:
                         self.sdl.SDL_SetWindowPosition(view.handle, x, y)
                         self.sdl.SDL_SetWindowSize(view.handle, w, h)
-                if use_win32:
+                elif use_win32:
                     try:
                         ctypes.windll.user32.ShowWindow(wintypes.HWND(view.hwnd), 3)
                     except Exception:
