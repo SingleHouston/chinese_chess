@@ -1484,6 +1484,10 @@ class ChineseChessGame:
         """处理鼠标点击"""
         if perspective is not None:
             self.ui.set_perspective(perspective)
+            # 单窗口双棋盘：左侧红方是紧凑视图（board_left 与完整画布不同），
+            # 点击前必须把 UI 棋盘布局切到该视角，否则坐标换算错位点不中棋子
+            if self.dual_mode and self.dual_view is None:
+                self.ui.set_board_layout(perspective == RED_SIDE)
 
         # Pixabay 音效致谢链接：点击在浏览器打开（暂停时也可用）
         if self.ui.credit_rect.collidepoint(pos):
