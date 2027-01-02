@@ -14,7 +14,7 @@ WOOD_MOVE_SAMPLES = ("wood_move.wav", "wood_move_2.wav", "wood_move_3.wav")  # �
 CAPTURE_SAMPLES = {
     "C": "capture_cannon.wav",    # 炮 - 炮火轰鸣（原爆炸声）
     "R": "capture_rook.mp3",      # 车 - Car Crash with Glass (magnuswaker)，战车冲撞碎裂
-    "H": "capture_horse.wav",     # 马 - horse galloping and neighing（裁剪 2.5s）
+    "H": "capture_horse.mp3",     # 马 - 骏马嘶鸣 dragon-studio horse neigh (2.5s)
     "E": "capture_elephant.mp3",  # 象 - Elephant Trumpets Growls (D.jones)
     "A": "capture_advisor.wav",   # 士 - 鸣笛箭（尖锐哨声划空+箭矢命中，混合 2.0s）
     "S": "capture_soldier.mp3",   # 兵 - 全军冲锋喊杀 battle_army_assault（三国游戏原声 2.5s）
