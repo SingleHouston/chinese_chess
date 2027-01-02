@@ -400,14 +400,33 @@ class UI:
                              (cx - s, cy - s), (cx + s, cy + s), 3)
             pygame.draw.line(screen, CAPTURE_RING_COLOR,
                              (cx - s, cy + s), (cx + s, cy - s), 3)
+    def _brush_arc(self, screen, cx, cy, radius, color, max_w=9,
+                   start_deg=-60, sweep_deg=320):
+        """毛笔手写圈：沿圆弧铺点，两端尖中间粗，留缺口不闭合"""
+        arc_len = 2 * math.pi * radius * sweep_deg / 360
+        steps = max(1, int(arc_len / 2))
+        for i in range(steps + 1):
+            t = i / steps
+            ang = math.radians(start_deg + sweep_deg * t)
+            w = max_w * (math.sin(math.pi * t) ** 0.6) + 0.4
+            x = cx + radius * math.cos(ang)
+            y = cy + radius * math.sin(ang)
+            pygame.draw.circle(screen, color, (int(x), int(y)), max(1, int(w)))
+
+    def draw_easy_hints(self, screen, danger_squares, threatened_pieces):
+        """人机·初级辅助：危险落点（落子即死）画红 X，被攻击的己方棋子画蓝色毛笔圈"""
+        for col, row in danger_squares:
+            cx, cy = self.board_to_pixel(col, row)
+            s = 10
+            pygame.draw.line(screen, CAPTURE_RING_COLOR,
+                             (cx - s, cy - s), (cx + s, cy + s), 3)
+            pygame.draw.line(screen, CAPTURE_RING_COLOR,
+                             (cx - s, cy + s), (cx + s, cy - s), 3)
         for col, row in threatened_pieces:
             cx, cy = self.board_to_pixel(col, row)
-            s = PIECE_RADIUS - 2
-            # 5 倍粗毛笔大叉（最粗处约 18px）
-            self._brush_stroke(screen, (cx - s, cy - s), (cx + s, cy + s),
-                               self.THREAT_X_COLOR)
-            self._brush_stroke(screen, (cx - s, cy + s), (cx + s, cy - s),
-                               self.THREAT_X_COLOR)
+            # 蓝色毛笔手写圈（粗细同大叉，开口不闭合）
+            self._brush_arc(screen, cx, cy, PIECE_RADIUS + 4,
+                            self.THREAT_X_COLOR)
 
     def draw_turn_indicator(self, screen, current_turn, in_check, undo_info=None):
         board_bottom = BOARD_TOP + (BOARD_ROWS - 1) * CELL_SIZE + FRAME_PADDING
