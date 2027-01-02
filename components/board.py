@@ -192,6 +192,11 @@ class Board:
                 return True
         return False
 
+    def attackers_of(self, col, row, by_color):
+        """返回所有攻击指定格子的 by_color 方棋子列表"""
+        return [piece for piece in self.all_pieces(by_color)
+                if (col, row) in self.get_pseudo_legal_moves(piece)]
+
     def is_in_check(self, color):
         king = self.find_king(color)
         if king is None:

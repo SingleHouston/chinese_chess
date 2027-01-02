@@ -413,8 +413,36 @@ class UI:
             y = cy + radius * math.sin(ang)
             pygame.draw.circle(screen, color, (int(x), int(y)), max(1, int(w)))
 
-    def draw_easy_hints(self, screen, danger_squares, threatened_pieces):
-        """人机·初级辅助：危险落点（落子即死）画红 X，被攻击的己方棋子画蓝色毛笔圈"""
+    def _draw_dashed_arrow(self, screen, p1, p2, color, width=2,
+                           dash=8, gap=6, head=10):
+        """细虚线箭头：p1 -> p2，末端带小三角箭头"""
+        x1, y1 = p1
+        x2, y2 = p2
+        dist = math.hypot(x2 - x1, y2 - y1)
+        if dist < 1:
+            return
+        ux, uy = (x2 - x1) / dist, (y2 - y1) / dist
+        # 末端留出箭头位置
+        line_end = dist - head
+        t = 0.0
+        while t < line_end:
+            seg = min(dash, line_end - t)
+            sx, sy = x1 + ux * t, y1 + uy * t
+            ex, ey = x1 + ux * (t + seg), y1 + uy * (t + seg)
+            pygame.draw.line(screen, color, (sx, sy), (ex, ey), width)
+            t += dash + gap
+        # 箭头（三角）
+        tip = (x2, y2)
+        left = (x2 - ux * head - uy * head * 0.55,
+                y2 - uy * head + ux * head * 0.55)
+        right = (x2 - ux * head + uy * head * 0.55,
+                 y2 - uy * head - ux * head * 0.55)
+        pygame.draw.polygon(screen, color, (tip, left, right))
+
+    def draw_easy_hints(self, screen, danger_squares, threatened_pieces,
+                        threat_arrows=()):
+        """人机·初级辅助：危险落点（落子即死）画红 X，被攻击的己方棋子画蓝色毛笔圈，
+        并从攻击方棋子向被威胁棋子画细的蓝色虚线箭头"""
         for col, row in danger_squares:
             cx, cy = self.board_to_pixel(col, row)
             s = 10
@@ -422,6 +450,16 @@ class UI:
                              (cx - s, cy - s), (cx + s, cy + s), 3)
             pygame.draw.line(screen, CAPTURE_RING_COLOR,
                              (cx - s, cy + s), (cx + s, cy - s), 3)
+        for (fc, fr), (tc, tr) in threat_arrows:
+            x1, y1 = self.board_to_pixel(fc, fr)
+            x2, y2 = self.board_to_pixel(tc, tr)
+            # 两端缩进棋子半径，避免箭头盖住棋子
+            dist = math.hypot(x2 - x1, y2 - y1)
+            if dist > PIECE_RADIUS * 2:
+                ux, uy = (x2 - x1) / dist, (y2 - y1) / dist
+                p1 = (x1 + ux * PIECE_RADIUS, y1 + uy * PIECE_RADIUS)
+                p2 = (x2 - ux * PIECE_RADIUS, y2 - uy * PIECE_RADIUS)
+                self._draw_dashed_arrow(screen, p1, p2, self.THREAT_X_COLOR)
         for col, row in threatened_pieces:
             cx, cy = self.board_to_pixel(col, row)
             # 蓝色毛笔手写圈（粗细同大叉，开口不闭合）

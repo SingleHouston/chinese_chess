@@ -1884,9 +1884,13 @@ class ChineseChessGame:
         if self.game_over or self.is_paused or self.current_turn == self.robot_side:
             return
         human = self.board.opponent(self.robot_side)
-        # 2) 正被 AI 攻击的己方棋子 → 红圈
-        threatened = {(p.col, p.row) for p in self.board.all_pieces(human)
-                      if self.board.is_square_attacked(p.col, p.row, self.robot_side)}
+        # 2) 正被 AI 攻击的己方棋子 → 蓝圈 + 攻击方虚线箭头
+        threatened = set()
+        threat_arrows = []
+        for p in self.board.all_pieces(human):
+            for attacker in self.board.attackers_of(p.col, p.row, self.robot_side):
+                threatened.add((p.col, p.row))
+                threat_arrows.append(((attacker.col, attacker.row), (p.col, p.row)))
         # 1) 选中棋子的危险落点（落子后被攻击）→ 红 X
         danger = set()
         sel = self.selected_piece
@@ -1897,7 +1901,7 @@ class ChineseChessGame:
                     if self.board.is_square_attacked(col, row, self.robot_side):
                         danger.add((col, row))
                     self.board.undo()
-        self.ui.draw_easy_hints(surface, danger, threatened)
+        self.ui.draw_easy_hints(surface, danger, threatened, threat_arrows)
 
     def _draw_robot_status(self, surface):
         """棋盘上方只在机器人思考时显示提示（等级信息常驻侧边栏，不再占用这里）"""
