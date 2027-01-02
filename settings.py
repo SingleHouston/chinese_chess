@@ -8,7 +8,7 @@ GOLDEN_WINDOW = False   # 单窗口(单棋盘)启动：True=黄金分割比例�
 WINDOW_TOP = True       # 启动窗口显示在屏幕最上方（水平居中）；False 则整体居中
 SWAP_SCREENS = False    # 红黑窗口屏幕对调（实际接线/枚举顺序与预期相反时改 True，游戏内按 B 也可切换）
 ROBOT_SIDE = 'black'    # 机器人执棋方: None=关闭人机 / 'red' / 'black'（游戏内按 A 切换难度/关闭）
-ROBOT_DIFFICULTY = "medium"  # 机器人难度: "easy" 初级(1层) / "medium" 中级(3层) / "hard" 高级(4层+进攻布局评估)
+ROBOT_DIFFICULTY = "easy"    # 机器人难度（启动人机对弈默认初级）: "easy" 初级 / "medium" 中级 / "hard" 高级
 ROBOT_TIMEOUT = 4.0          # 机器人思考超时（秒），超时未出招则用快速走法顶替；无棋可走判负
 UNDO_LIMIT = 2               # 每局最多悔棋次数（仅人人对弈）
 
@@ -116,6 +116,7 @@ INSTRUCTIONS = [
     ("L", "语言切换", "Language"),
     ("B", "视角对调", "Swap Views"),
     ("A", "人机/难度", "AI/Level"),
+    ("0-3", "人人/初/中/高", "Mode: PvP/E/M/H"),
     ("D", "双棋盘切换", "Dual View"),
     ("T", "双窗口切换", "Two Windows"),
     ("ESC", "退出", "Quit"),

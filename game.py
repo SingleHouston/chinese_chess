@@ -1554,6 +1554,13 @@ class ChineseChessGame:
             self._cycle_robot_level()
             return
 
+        # 数字键直达对弈模式：0=人人对弈 1=初级 2=中级 3=高级
+        _mode_keys = {pygame.K_0: None, pygame.K_1: "easy",
+                      pygame.K_2: "medium", pygame.K_3: "hard"}
+        if key in _mode_keys:
+            self._set_robot(_mode_keys[key])
+            return
+
         if key == pygame.K_d:
             self.dual_mode = not self.dual_mode
             self.init_display()
@@ -1664,13 +1671,17 @@ class ChineseChessGame:
             nxt = self._ROBOT_CYCLE[(self._ROBOT_CYCLE.index(cur) + 1) % len(self._ROBOT_CYCLE)]
         except ValueError:
             nxt = "easy"
-        if nxt is None:
+        self._set_robot(nxt)
+
+    def _set_robot(self, level):
+        """直接设置对弈模式：None=人人对弈 / easy 初级 / medium 中级 / hard 高级"""
+        if level is None:
             self.robot_side = None
             self._robot_pending = False
             self._robot_gen += 1  # 关闭人机，进行中的思考结果作废
         else:
-            self.robot_level = nxt
-            self.ai.set_level(nxt)
+            self.robot_level = level
+            self.ai.set_level(level)
             self.robot_side = self._robot_home_side
             if self.current_turn == self.robot_side and not self.is_paused and not self.game_over:
                 self._schedule_robot()
