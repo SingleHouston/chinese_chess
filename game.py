@@ -1892,34 +1892,42 @@ class ChineseChessGame:
 
     def _draw_easy_hints(self, surface):
         """初级提示（C 键/"示"按钮开关，人机·初级默认开）：
-        1) 选中棋子后，落子即会被杀的落点标红 X
-        2) 当前方所有正被敌方攻击的棋子标蓝圈 + 攻击方虚线箭头"""
+        人机对弈：仅提示 AI 对人类一方的威胁（蓝圈+蓝虚线箭头）
+        人人对弈：双方互相提示——红方用亮黄色、黑方用蓝色
+        选中棋子后，落子即会被杀的落点标红 X"""
         if not self.hints_on:
             return
         if self.game_over or self.is_paused:
             return
-        if self.robot_side is not None and self.current_turn == self.robot_side:
-            return  # 机器人走子时隐藏
-        side = self.current_turn
-        enemy = self.board.opponent(side)
-        # 2) 正被敌方攻击的当前方棋子 → 蓝圈 + 攻击方虚线箭头
-        threatened = set()
-        threat_arrows = []
-        for p in self.board.all_pieces(side):
-            for attacker in self.board.attackers_of(p.col, p.row, enemy):
-                threatened.add((p.col, p.row))
-                threat_arrows.append(((attacker.col, attacker.row), (p.col, p.row)))
-        # 1) 选中棋子的危险落点（落子后被攻击）→ 红 X
+        if self.robot_side is not None:
+            if self.current_turn == self.robot_side:
+                return  # 机器人走子时隐藏
+            hint_sides = [(self.board.opponent(self.robot_side),
+                           self.ui.THREAT_X_COLOR)]
+        else:  # 人人对弈：双方互相提示
+            hint_sides = [(RED_SIDE, HIGHLIGHT_COLOR),
+                          (BLACK_SIDE, self.ui.THREAT_X_COLOR)]
+        threat_groups = []
+        for side, color in hint_sides:
+            enemy = self.board.opponent(side)
+            threatened, arrows = set(), []
+            for p in self.board.all_pieces(side):
+                for attacker in self.board.attackers_of(p.col, p.row, enemy):
+                    threatened.add((p.col, p.row))
+                    arrows.append(((attacker.col, attacker.row), (p.col, p.row)))
+            threat_groups.append((color, threatened, arrows))
+        # 选中棋子的危险落点（落子后被攻击）→ 红 X
         danger = set()
         sel = self.selected_piece
-        if sel is not None and sel.color == side:
+        if sel is not None:
+            enemy = self.board.opponent(sel.color)
             for col, row in self.board.get_legal_moves(sel):
                 record = self.board.make_move(sel, col, row)
                 if record is not None:
                     if self.board.is_square_attacked(col, row, enemy):
                         danger.add((col, row))
                     self.board.undo()
-        self.ui.draw_easy_hints(surface, danger, threatened, threat_arrows)
+        self.ui.draw_easy_hints(surface, danger, threat_groups)
 
     def _draw_robot_status(self, surface):
         """棋盘上方只在机器人思考时显示提示（等级信息常驻侧边栏，不再占用这里）"""

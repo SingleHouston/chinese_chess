@@ -442,10 +442,9 @@ class UI:
                  y2 - uy * head - ux * head * 0.55)
         pygame.draw.polygon(screen, color, (tip, left, right))
 
-    def draw_easy_hints(self, screen, danger_squares, threatened_pieces,
-                        threat_arrows=()):
-        """人机·初级辅助：危险落点（落子即死）画红 X，被攻击的己方棋子画蓝色毛笔圈，
-        并从攻击方棋子向被威胁棋子画细的蓝色虚线箭头"""
+    def draw_easy_hints(self, screen, danger_squares, threat_groups):
+        """提示标记：危险落点（落子即死）画红 X；
+        threat_groups 为 [(颜色, 被威胁棋子集合, 攻击箭头列表)]，按组着色"""
         for col, row in danger_squares:
             cx, cy = self.board_to_pixel(col, row)
             s = 10
@@ -453,21 +452,21 @@ class UI:
                              (cx - s, cy - s), (cx + s, cy + s), 3)
             pygame.draw.line(screen, CAPTURE_RING_COLOR,
                              (cx - s, cy + s), (cx + s, cy - s), 3)
-        for (fc, fr), (tc, tr) in threat_arrows:
-            x1, y1 = self.board_to_pixel(fc, fr)
-            x2, y2 = self.board_to_pixel(tc, tr)
-            # 两端缩进棋子半径，避免箭头盖住棋子
-            dist = math.hypot(x2 - x1, y2 - y1)
-            if dist > PIECE_RADIUS * 2:
-                ux, uy = (x2 - x1) / dist, (y2 - y1) / dist
-                p1 = (x1 + ux * PIECE_RADIUS, y1 + uy * PIECE_RADIUS)
-                p2 = (x2 - ux * PIECE_RADIUS, y2 - uy * PIECE_RADIUS)
-                self._draw_dashed_arrow(screen, p1, p2, self.THREAT_X_COLOR)
-        for col, row in threatened_pieces:
-            cx, cy = self.board_to_pixel(col, row)
-            # 蓝色毛笔手写圈（粗细同大叉，开口不闭合）
-            self._brush_arc(screen, cx, cy, PIECE_RADIUS + 4,
-                            self.THREAT_X_COLOR)
+        for color, threatened_pieces, threat_arrows in threat_groups:
+            for (fc, fr), (tc, tr) in threat_arrows:
+                x1, y1 = self.board_to_pixel(fc, fr)
+                x2, y2 = self.board_to_pixel(tc, tr)
+                # 两端缩进棋子半径，避免箭头盖住棋子
+                dist = math.hypot(x2 - x1, y2 - y1)
+                if dist > PIECE_RADIUS * 2:
+                    ux, uy = (x2 - x1) / dist, (y2 - y1) / dist
+                    p1 = (x1 + ux * PIECE_RADIUS, y1 + uy * PIECE_RADIUS)
+                    p2 = (x2 - ux * PIECE_RADIUS, y2 - uy * PIECE_RADIUS)
+                    self._draw_dashed_arrow(screen, p1, p2, color)
+            for col, row in threatened_pieces:
+                cx, cy = self.board_to_pixel(col, row)
+                # 毛笔手写圈（开口不闭合）
+                self._brush_arc(screen, cx, cy, PIECE_RADIUS + 4, color)
 
     def draw_turn_indicator(self, screen, current_turn, in_check, undo_info=None):
         board_bottom = BOARD_TOP + (BOARD_ROWS - 1) * CELL_SIZE + FRAME_PADDING
