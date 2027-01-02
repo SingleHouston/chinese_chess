@@ -1899,14 +1899,29 @@ class ChineseChessGame:
             return
         if self.game_over or self.is_paused:
             return
+
+        # 标记色=攻击方阵营色：黑方攻击→蓝色，红方攻击→亮黄
+        blue, yellow = self.ui.THREAT_X_COLOR, HIGHLIGHT_COLOR
+
+        def mark_color(victim_side):
+            return yellow if self.board.opponent(victim_side) == RED_SIDE else blue
+
         if self.robot_side is not None:
             if self.current_turn == self.robot_side:
                 return  # 机器人走子时隐藏
-            hint_sides = [(self.board.opponent(self.robot_side),
-                           self.ui.THREAT_X_COLOR)]
-        else:  # 人人对弈：双方互相提示
-            hint_sides = [(RED_SIDE, HIGHLIGHT_COLOR),
-                          (BLACK_SIDE, self.ui.THREAT_X_COLOR)]
+            human = self.board.opponent(self.robot_side)
+            hint_sides = [(human, mark_color(human))]
+            draw_arrows = True
+        elif self.dual_mode:
+            # 双棋盘：每个视角只画"对方对本方"的威胁（带箭头）
+            side = self.ui.perspective
+            hint_sides = [(side, mark_color(side))]
+            draw_arrows = True
+        else:
+            # 单棋盘人人对弈：双方都标，但省略箭头避免两色交错混乱
+            hint_sides = [(RED_SIDE, blue), (BLACK_SIDE, yellow)]
+            draw_arrows = False
+
         threat_groups = []
         for side, color in hint_sides:
             enemy = self.board.opponent(side)
@@ -1915,7 +1930,7 @@ class ChineseChessGame:
                 for attacker in self.board.attackers_of(p.col, p.row, enemy):
                     threatened.add((p.col, p.row))
                     arrows.append(((attacker.col, attacker.row), (p.col, p.row)))
-            threat_groups.append((color, threatened, arrows))
+            threat_groups.append((color, threatened, arrows if draw_arrows else []))
         # 选中棋子的危险落点（落子后被攻击）→ 红 X
         danger = set()
         sel = self.selected_piece
