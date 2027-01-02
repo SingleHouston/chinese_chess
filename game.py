@@ -1939,10 +1939,12 @@ class ChineseChessGame:
                         arrows.append(((attacker.col, attacker.row), (p.col, p.row)))
             if threatened:
                 threat_groups.append((color, threatened, arrows))
-        # 选中棋子的危险落点（落子后被攻击）→ 红 X
+        # 选中棋子的危险落点（落子后被攻击）→ 按走子方着色（红方红叉/黑方黑叉）
         danger = set()
+        danger_color = None
         sel = self.selected_piece
         if sel is not None:
+            danger_color = RED if sel.color == RED_SIDE else BLACK
             enemy = self.board.opponent(sel.color)
             for col, row in self.board.get_legal_moves(sel):
                 record = self.board.make_move(sel, col, row)
@@ -1950,7 +1952,7 @@ class ChineseChessGame:
                     if self.board.is_square_attacked(col, row, enemy):
                         danger.add((col, row))
                     self.board.undo()
-        self.ui.draw_easy_hints(surface, danger, threat_groups)
+        self.ui.draw_easy_hints(surface, danger, threat_groups, danger_color)
 
     def _draw_robot_status(self, surface):
         """棋盘上方只在机器人思考时显示提示（等级信息常驻侧边栏，不再占用这里）"""

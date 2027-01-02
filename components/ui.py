@@ -447,15 +447,17 @@ class UI:
                  y2 - uy * head - ux * head * 0.55)
         pygame.draw.polygon(screen, color, (tip, left, right))
 
-    def draw_easy_hints(self, screen, danger_squares, threat_groups):
-        """提示标记：危险落点（落子即死）画红 X；
+    def draw_easy_hints(self, screen, danger_squares, threat_groups,
+                        danger_color=None):
+        """提示标记：危险落点（落子即死）画 X（红方红叉、黑方黑叉）；
         threat_groups 为 [(颜色, 被威胁棋子集合, 攻击箭头列表)]，按组着色"""
+        x_color = danger_color if danger_color is not None else CAPTURE_RING_COLOR
         for col, row in danger_squares:
             cx, cy = self.board_to_pixel(col, row)
             s = 10
-            pygame.draw.line(screen, CAPTURE_RING_COLOR,
+            pygame.draw.line(screen, x_color,
                              (cx - s, cy - s), (cx + s, cy + s), 3)
-            pygame.draw.line(screen, CAPTURE_RING_COLOR,
+            pygame.draw.line(screen, x_color,
                              (cx - s, cy + s), (cx + s, cy - s), 3)
         for color, threatened_pieces, threat_arrows in threat_groups:
             for (fc, fr), (tc, tr) in threat_arrows:
