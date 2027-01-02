@@ -1890,47 +1890,43 @@ class ChineseChessGame:
         level_name = self.ui.tr(f"level_{self.robot_level}")
         return f"{self.ui.tr('robot_on')} {side_name}·{level_name}"
 
-    def _draw_easy_hints(self, surface):
+    def _draw_easy_hints(self, surface, perspective):
         """初级提示（C 键/"示"按钮开关，人机·初级默认开）：
+        颜色归属攻击方——红方的威胁用亮黄、黑方（含AI）的威胁用蓝
         人机对弈：仅提示 AI 对人类一方的威胁（蓝圈+蓝虚线箭头）
-        人人对弈：双方互相提示——红方用亮黄色、黑方用蓝色
+        人人对弈·双棋盘：各视角只画来自对方对本方的威胁（圈+箭头）
+        人人对弈·单棋盘：双方威胁都画圈，但省略箭头避免交叉混乱
         选中棋子后，落子即会被杀的落点标红 X"""
         if not self.hints_on:
             return
         if self.game_over or self.is_paused:
             return
-
-        # 标记色=攻击方阵营色：黑方攻击→蓝色，红方攻击→亮黄
-        blue, yellow = self.ui.THREAT_X_COLOR, HIGHLIGHT_COLOR
-
-        def mark_color(victim_side):
-            return yellow if self.board.opponent(victim_side) == RED_SIDE else blue
-
         if self.robot_side is not None:
             if self.current_turn == self.robot_side:
                 return  # 机器人走子时隐藏
-            human = self.board.opponent(self.robot_side)
-            hint_sides = [(human, mark_color(human))]
-            draw_arrows = True
-        elif self.dual_mode:
-            # 双棋盘：每个视角只画"对方对本方"的威胁（带箭头）
-            side = self.ui.perspective
-            hint_sides = [(side, mark_color(side))]
-            draw_arrows = True
+            color_map = {self.robot_side: self.ui.THREAT_X_COLOR}
+            show_arrows = True
         else:
-            # 单棋盘人人对弈：双方都标，但省略箭头避免两色交错混乱
-            hint_sides = [(RED_SIDE, blue), (BLACK_SIDE, yellow)]
-            draw_arrows = False
-
+            color_map = {RED_SIDE: HIGHLIGHT_COLOR,
+                         BLACK_SIDE: self.ui.THREAT_X_COLOR}
+            if self.dual_mode:
+                # 双棋盘：本视角只画对方对本方的威胁
+                attacker = self.board.opponent(perspective)
+                color_map = {attacker: color_map[attacker]}
+                show_arrows = True
+            else:
+                show_arrows = False  # 单棋盘省略箭头，只画威胁圈
         threat_groups = []
-        for side, color in hint_sides:
-            enemy = self.board.opponent(side)
+        for atk, color in color_map.items():
+            victim_side = self.board.opponent(atk)
             threatened, arrows = set(), []
-            for p in self.board.all_pieces(side):
-                for attacker in self.board.attackers_of(p.col, p.row, enemy):
+            for p in self.board.all_pieces(victim_side):
+                for attacker in self.board.attackers_of(p.col, p.row, atk):
                     threatened.add((p.col, p.row))
-                    arrows.append(((attacker.col, attacker.row), (p.col, p.row)))
-            threat_groups.append((color, threatened, arrows if draw_arrows else []))
+                    if show_arrows:
+                        arrows.append(((attacker.col, attacker.row), (p.col, p.row)))
+            if threatened:
+                threat_groups.append((color, threatened, arrows))
         # 选中棋子的危险落点（落子后被攻击）→ 红 X
         danger = set()
         sel = self.selected_piece
@@ -1978,7 +1974,7 @@ class ChineseChessGame:
                        selected=(piece is self.selected_piece))
 
         self.ui.draw_legal_moves(surface, self.board, self.legal_moves)
-        self._draw_easy_hints(surface)
+        self._draw_easy_hints(surface, perspective)
         undo_info = ((UNDO_LIMIT - self.undo_used, UNDO_LIMIT)
                      if self.robot_side is None else None)
         self.ui.draw_turn_indicator(
